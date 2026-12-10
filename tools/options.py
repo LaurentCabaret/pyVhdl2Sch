@@ -37,7 +37,7 @@ class Options:
                         self.verbose = True
 
                     if "-fg" in args[i]:
-                        self.color = args[i].strip("-fg")
+                        self.color = args[i].replace("-fg", "")
 
                     if "-bg" in args[i]:
                         self.background_color = args[i].replace("-bg", "")
