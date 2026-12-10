@@ -32,7 +32,7 @@ class Options:
         else:
             for i in range(1, nb_args):
 
-                if "-" in args[i]:
+                if args[i].startswith("-"):
                     if "-v" in args[i]:
                         self.verbose = True
 
