@@ -74,6 +74,12 @@ OSX (obsolete)
  * `pip install -r reqs/requirements.txt`
  * `python pyVhdl.py yourfile.vhd`
  
+Tests
+=====
+The tests need pytest (Debian: `sudo apt install python3-pytest`). From the repository root:
+
+    python3 -m pytest
+
 How to help
 ===========
 

@@ -1,0 +1,30 @@
+import pytest
+
+from tools.options import Options
+
+
+def analyse(*args):
+    options = Options()
+    options.analyse_args(["pyV2S.py"] + list(args))
+    return options
+
+
+def test_file_only_keeps_defaults():
+    options = analyse("demo.vhd")
+    assert options.files == ["demo.vhd"]
+    assert (options.verbose, options.format, options.width, options.color) == (False, "pdf", 500, "black")
+
+
+def test_usage_example():
+    options = analyse("-v", "-ftpng", "-w1000", "-fgred", "-bgblue", "testfile.vhd")
+    assert options.files == ["testfile.vhd"]
+    assert (options.verbose, options.format, options.width) == (True, "png", 1000.0)
+    assert (options.color, options.background_color) == ("red", "blue")
+
+
+# Names that contain an option prefix: "-v" in top-v2.vhd, "-w" in my-work/a.vhd.
+@pytest.mark.parametrize("path", ["a-b/demo.vhd", "uart-rx.vhd", "top-v2.vhd", "my-work/a.vhd"])
+def test_dash_inside_a_file_name(path):
+    options = analyse(path)
+    assert options.files == [path]
+    assert options.verbose is False
