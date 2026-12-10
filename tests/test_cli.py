@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,6 +12,17 @@ DEMO = ROOT / "datas" / "test_files" / "demo.vhd"
 def run(script, *args, cwd):
     """Run the script file itself, as the README does; it writes its output in cwd."""
     return subprocess.run([str(ROOT / script)] + list(args), cwd=cwd, capture_output=True, text=True)
+
+
+def stroke_colors(svg):
+    """Distinct stroke colors as (r, g, b) in 0..255.
+
+    Cairo writes them in percent, with float noise: rgb(0%, 50.196078%, 0.000000000000016719%).
+    """
+    colors = set()
+    for value in re.findall(r'stroke="rgb\(([^)]*)\)"', svg.read_text()):
+        colors.add(tuple(round(float(part.rstrip("%")) * 255 / 100) for part in value.split(",")))
+    return colors
 
 
 @pytest.mark.parametrize("path", ["a-b/demo.vhd", "uart-rx.vhd", "top-v2.vhd", "my-work/a.vhd"])
@@ -27,3 +39,15 @@ def test_testbench_of_a_dashed_file_name(tmp_path):
     result = run("pyV2TB.py", "uart-rx.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
+
+
+# CSS green is #008000, and #caf is #ccaaff.
+@pytest.mark.parametrize("arg, rgb", [
+    ("-fggreen", (0, 128, 0)),
+    ("-fg#caf", (204, 170, 255)),
+    ("-fgred", (255, 0, 0)),
+])
+def test_svg_drawn_in_the_fg_color(tmp_path, arg, rgb):
+    result = run("pyV2S.py", "-ftsvg", arg, str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert stroke_colors(tmp_path / "InputGate.svg") == {rgb}

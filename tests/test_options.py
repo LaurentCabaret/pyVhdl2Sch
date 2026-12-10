@@ -28,3 +28,15 @@ def test_dash_inside_a_file_name(path):
     options = analyse(path)
     assert options.files == [path]
     assert options.verbose is False
+
+
+# Colors that start with "f" or "g", or end with "f"; red and #123456 are the help examples.
+@pytest.mark.parametrize("arg, color", [
+    ("-fgred", "red"),
+    ("-fg#123456", "#123456"),
+    ("-fg#caf", "#caf"),
+    ("-fggreen", "green"),
+    ("-fgfuchsia", "fuchsia"),
+])
+def test_fg_color(arg, color):
+    assert analyse(arg, "demo.vhd").color == color
