@@ -55,7 +55,6 @@ Debian like
 in order to install all the dependencies
 
 	sh reqs/linux.sh
-	sh reqs/update_pip_packages
 
 Windows (obsolete)
 -------
