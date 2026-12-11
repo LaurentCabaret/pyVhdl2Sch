@@ -1,5 +1,6 @@
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -80,3 +81,13 @@ def test_unreadable_file_is_reported(tmp_path, script, path):
     assert result.returncode == 1, result.stdout + result.stderr
     assert "'%s'" % path in result.stdout
     assert "Traceback" not in result.stderr
+
+
+def test_png_taller_than_10000_pixels(tmp_path):
+    ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
+    (tmp_path / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
+    result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    # In a PNG file, bytes 16 to 24 hold the width and the height, as big-endian integers.
+    width, height = struct.unpack(">II", (tmp_path / "tall.png").read_bytes()[16:24])
+    assert width == 600 and height > 10000
