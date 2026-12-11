@@ -29,6 +29,9 @@ class Options:
         nb_args = len(args)
         if nb_args == 1:
             self.no_args_go_demo()
+        elif "-h" in args or "--help" in args:
+            self.print_usage()
+            sys.exit(0)
         else:
             for i in range(1, nb_args):
 
@@ -65,8 +68,7 @@ class Options:
                     self.files.append(args[i])
 
         if len(self.files) == 0:
-            self.print_usage()
-            sys.exit(2)
+            self.usage_error("No vhdl file given")
 
     def usage_error(self, message):
         print(message)
@@ -75,6 +77,7 @@ class Options:
 
     def print_usage(self):
         print(" --- Usage: ----")
+        print(" -h : this help, also --help")
         print(" -v : verbose mode")
         print("-fg : foreground color -- example '-fgred' or '-fg#123456'")
         print("-bg : background color -- example '-bgred' or '-bg#123456'")
