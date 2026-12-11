@@ -54,6 +54,7 @@ class Options:
 
         if len(self.files) == 0:
             self.print_usage()
+            sys.exit(2)
 
     def print_usage(self):
         print(" --- Usage: ----")
