@@ -122,3 +122,12 @@ def test_failed_png_leaves_no_file(tmp_path):
     result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", cwd=tmp_path)
     assert result.returncode != 0, result.stdout + result.stderr
     assert not (tmp_path / "tall.png").exists()
+
+
+# The page of tall.vhd, written as a PNG, is longer than its PDF and its PS.
+@pytest.mark.parametrize("fmt", ["pdf", "ps"])
+def test_pdf_and_ps_end_with_eof(tmp_path, fmt):
+    write_tall_entity(tmp_path)
+    result = run("pyV2S.py", "-ft" + fmt, "tall.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / ("tall." + fmt)).read_bytes().rstrip().endswith(b"%%EOF")
