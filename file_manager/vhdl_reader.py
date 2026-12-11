@@ -152,7 +152,9 @@ class Vhdl_reader:
                     continue
                 if clean_words[0].lower() == "signal":
                     raw_line = self.remove_signal_from_text(raw_line)
-                self.extract_wire(raw_line)
+                names, colon, declaration = raw_line.partition(":")
+                for name in names.split(","):
+                    self.extract_wire(name + " " + colon + declaration)
 
         pass
 
