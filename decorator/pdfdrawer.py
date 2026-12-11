@@ -155,7 +155,7 @@ class PdfDrawer:
         self.background_color = (0, 0, 0)
         self.analyse_options(options)
 
-        self.surface = cairo.SVGSurface(filename, 10, 10)
+        self.surface = cairo.SVGSurface(None, 10, 10)
         self.context = cairo.Context(self.surface)
 
         self.factor = 1
@@ -164,7 +164,7 @@ class PdfDrawer:
         self.line_length = default_line_length
 
         self.surface = cairo.PDFSurface(
-            filename, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
+            None, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
 
         self.context = cairo.Context(self.surface)
         self.compute_wire_length(entity)
