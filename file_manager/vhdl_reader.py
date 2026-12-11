@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+import re
 from vhdl_objects.entity import Entity
 from vhdl_objects.wire import Wire
 from vhdl_objects.library import Library
@@ -66,7 +67,7 @@ class Vhdl_reader:
                 self.nb_wires = self.compute_wire_number(
                     upper_val, lower_val)
 
-        else:
+        elif bus_direction == "to":
             up = True
             upper_val = bus_description[2]
             lower_val = bus_description[0]
@@ -75,6 +76,8 @@ class Vhdl_reader:
             except:
                 self.nb_wires = self.compute_wire_number(
                     upper_val, lower_val)
+        else:
+            raise ValueError("Unsupported range: %s" % " ".join(bus_description))
 
         self.wire_upper_val = upper_val
         self.wire_lower_val = lower_val
@@ -248,30 +251,21 @@ class Vhdl_reader:
         return wire_property
 
     def compute_wire_number(self, up, low):
-        low = low.replace(" ", "")
-        try:
-            upper_val = int(up)
-            return self.wire_number_upper_is_int(upper_val, low)
-        except:
-            left_up = up.split("-")[0]
-            right_up = up.split("-")[1]
-            lower_val = int(low)
-            return self.wire_number_upper_is_not_int(left_up, right_up, lower_val)
-
-    def wire_number_upper_is_not_int(self, left_up, right_up, lower_val):
-        if -int(right_up) - lower_val + 1 == 0:
-            return left_up
-        else:
-            return left_up + "-" + "%s" % -(-int(right_up) - lower_val + 1)
-
-    def wire_number_upper_is_int(self, upper_val, low):
-        try:
-            lower_val = int(low)
-            return int(upper_val) - int(lower_val) + 1
-        except:
-            left_low = low.split("-")[0]
-            right_low = low.split("-")[1]
-            return - int(right_low) + 1 + "-" + upper_val
+        """up - low + 1, for bounds that add and subtract integers and other terms, as N/2+M-1."""
+        coefficients = {}
+        for sign, bound in ((1, up), (-1, low), (1, "1")):
+            for minus, term in re.findall(r"(-?)([^+-]+)", bound):
+                value = -sign if minus else sign
+                if term.isdigit():
+                    term, value = "", value * int(term)
+                coefficients[term] = coefficients.get(term, 0) + value
+        width = ""
+        for term, value in coefficients.items():
+            if term:
+                width += (("-" if value < 0 else "+") + term) * abs(value)
+            elif value:
+                width += "%+d" % value
+        return width.lstrip("+")
 
     def clean_line(self, text):
         clean_line = self.remove_comment(text)
@@ -280,6 +274,8 @@ class Vhdl_reader:
         clean_line = clean_line.replace(')', ' ) ')
         clean_line = clean_line.replace(' -', '-')
         clean_line = clean_line.replace('- ', '-')
+        clean_line = clean_line.replace(' +', '+')
+        clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
         return clean_line

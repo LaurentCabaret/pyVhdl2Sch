@@ -1,3 +1,5 @@
+import pytest
+
 from file_manager.vhdl_reader import Vhdl_reader
 from tools.options import Options
 
@@ -29,3 +31,23 @@ def test_names_declared_together(tmp_path):
 def test_port_without_a_mode_is_an_input(tmp_path):
     ports = read_ports(tmp_path, "a : std_logic; q : out std_logic")
     assert ports == [("a", "in", 1), ("q", "out", 1)]
+
+
+@pytest.mark.parametrize("bounds, width", [
+    ("N downto 0", "N+1"),
+    ("7 downto N", "8-N"),
+    ("N + M - 1 downto M", "N"),
+    ("3 to N-1", "N-3"),
+    ("N/2-1 downto 0", "N/2"),
+    ("N+N-1 downto 0", "N+N"),
+])
+def test_width_of_a_symbolic_range(tmp_path, bounds, width):
+    ports = read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds)
+    assert ports == [("a", "in", width)]
+
+
+# b comes second: a first port refused ends on an AttributeError.
+@pytest.mark.parametrize("bounds", ["(N-1) downto 0", "2 * N - 1 downto 0"])
+def test_unsupported_range_is_reported(tmp_path, bounds):
+    ports = read_ports(tmp_path, "a : in std_logic; b : in std_logic_vector(%s)" % bounds)
+    assert ports == [("a", "in", 1), ("b", "in", "????")]
