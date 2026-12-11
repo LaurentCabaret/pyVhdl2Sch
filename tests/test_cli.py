@@ -87,6 +87,7 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
 def test_no_file_is_a_usage_error(tmp_path, script):
     result = run(script, "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
+    assert result.stdout.startswith("No vhdl file given\n")
     assert "Usage" in result.stdout
 
 

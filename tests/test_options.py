@@ -51,6 +51,17 @@ def test_unknown_option_is_a_usage_error(capsys, arg):
     assert "Unknown option: %s" % arg in capsys.readouterr().out
 
 
+# Help wins over the other arguments, valid or not.
+@pytest.mark.parametrize("args", [["-h"], ["--help"], ["-ftjpg", "--help", "demo.vhd"]])
+def test_help_exits_with_0(capsys, args):
+    with pytest.raises(SystemExit) as error:
+        analyse(*args)
+    assert error.value.code == 0
+    out = capsys.readouterr().out
+    assert "Usage" in out
+    assert "Unknown" not in out
+
+
 @pytest.mark.parametrize("arg, message", [
     ("-fg", "Missing value: -fg"),
     ("-bg", "Missing value: -bg"),

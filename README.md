@@ -21,6 +21,8 @@ The result is a pdf file with a very narrow bounding box so you can import it in
 Full usage
 ==========
 
+  * -h or --help : show the usage
+
   * -v : verbose mode
 
   * -fgcolor : define contour color (based on https://github.com/vaab/colour)
