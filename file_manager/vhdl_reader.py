@@ -280,11 +280,9 @@ class Vhdl_reader:
         return clean_line
 
     def remove_comment(self, text):
-        words = text.split()
+        words = text.split("--")[0].split()
         clean_line = ""
         for i in range(0, len(words)):
-            if "--" in words[i]:
-                break
             clean_line += words[i] + " "
         return clean_line
 
