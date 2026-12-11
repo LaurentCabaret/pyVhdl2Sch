@@ -184,7 +184,6 @@ class Vhdl_reader:
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
 
-        wire_type = vhdl_wire_words[3].lower()
         self.wire_types = {
             "integer": self.set_to_32,
             "natural": self.set_to_32,
@@ -195,6 +194,10 @@ class Vhdl_reader:
             "unsigned": self.set_to_n,
             "signed": self.set_to_n,
         }
+        # A resolution function can come before the type, as in "p : out x_res std_logic".
+        if len(vhdl_wire_words) > 4 and vhdl_wire_words[4].lower() in self.wire_types:
+            del vhdl_wire_words[3]
+        wire_type = vhdl_wire_words[3].lower()
 
         keys = sorted(self.wire_types.keys())
 

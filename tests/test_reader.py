@@ -51,3 +51,9 @@ def test_width_of_a_symbolic_range(tmp_path, bounds, width):
 def test_unsupported_range_is_reported(tmp_path, bounds):
     ports = read_ports(tmp_path, "a : in std_logic; b : in std_logic_vector(%s)" % bounds)
     assert ports == [("a", "in", 1), ("b", "in", "????")]
+
+
+# As in C9.vhd.
+def test_resolution_function_before_the_type(tmp_path):
+    ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")
+    assert ports == [("p", "out", 1), ("v", "out", 4)]
