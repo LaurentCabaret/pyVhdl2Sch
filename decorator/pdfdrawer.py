@@ -187,12 +187,17 @@ class PdfDrawer:
         if options.format.lower() == "png":
             self.factor = float(
                 options.width / (self.width + self.factor * self.line_length * 2 + self.factor * bbox_w_margin * 2))
+            height = max(1, round(self.factor * self.height + self.factor * bbox_h_margin * 2))
+            # cairo draws images up to 32767 pixels tall.
+            if height > 32767:
+                raise ValueError("%s would be %d pixels tall, more than 32767: use a smaller -w"
+                                 % (options.filename, height))
 
             self.surface = cairo.ImageSurface(
                 cairo.FORMAT_ARGB32,
                 round(self.factor * self.width + self.factor *
                       self.line_length * 2 + self.factor * bbox_w_margin * 2),
-                max(1, round(self.factor * self.height + self.factor * bbox_h_margin * 2)))
+                height)
 
         self.context = cairo.Context(self.surface)
         self.draw_background(self.context)

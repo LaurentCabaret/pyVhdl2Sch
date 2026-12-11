@@ -116,11 +116,13 @@ def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
     assert png_size(tmp_path / (name + ".png")) == (3, 1)
 
 
-# At -w3000, tall.vhd would be more than 32767 pixels tall: cairo refuses to draw it.
-def test_failed_png_leaves_no_file(tmp_path):
+# At -w3000, tall.vhd would be more than 32767 pixels tall.
+def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", cwd=tmp_path)
-    assert result.returncode != 0, result.stdout + result.stderr
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "tall.png would be" in result.stdout
+    assert "Traceback" not in result.stderr
     assert not (tmp_path / "tall.png").exists()
 
 
