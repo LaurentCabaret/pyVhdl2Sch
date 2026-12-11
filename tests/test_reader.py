@@ -19,3 +19,8 @@ def test_keywords_in_any_case(tmp_path):
 def test_comment_right_after_a_semicolon(tmp_path):
     ports = read_ports(tmp_path, "a : in std_logic;-- note\nq : out std_logic")
     assert ports == [("a", "in", 1), ("q", "out", 1)]
+
+
+def test_names_declared_together(tmp_path):
+    ports = read_ports(tmp_path, "a, b : in std_logic; c,d : out std_logic_vector(3 downto 0)")
+    assert ports == [("a", "in", 1), ("b", "in", 1), ("c", "out", 4), ("d", "out", 4)]
