@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import os
 import sys
 
 from file_manager.vhdl_reader import Vhdl_reader
@@ -20,13 +19,11 @@ options.analyse_args(sys.argv)
 for i in range(0, len(options.files)):
     filename = options.files[i]
     try:
-        os.path.isfile(filename)
-    except:
-        print("File do not exist!\n")
-        options.print_usage()
-        sys.exit
+        reader = Vhdl_reader(filename, options)
+    except OSError as error:
+        print(error)
+        sys.exit(1)
 
-    reader = Vhdl_reader(filename, options)
     options.filename = "%s." % reader.entity.name + "%s" % options.format
 
     testbench = TestBenchGenerator(
