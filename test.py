@@ -15,7 +15,7 @@ last edited: Januay 2016
 """
 Ui_MainWindow, QtBaseClass = uic.loadUiType("gui.ui")
 
-from file_manager.flat_vhdl_reader import Vhdl_reader
+from file_manager.vhdl_reader import Vhdl_reader
 from decorator.tbGenerator import TestBenchGenerator
 from tools.options import Options
 from decorator.pdfdrawer import PdfDrawer
@@ -51,7 +51,7 @@ class PyVHDL_TOOLS(QMainWindow):
         sender = self.sender()
         self.Vhdl_Code = str(self.ui.textEdit_Input.toPlainText())
         print((self.Vhdl_Code))
-        self.reader = Vhdl_reader(self.Vhdl_Code)
+        self.reader = Vhdl_reader("", self.options, text=self.Vhdl_Code)
 
         self.TestBenchGenerator = TestBenchGenerator("tb_" + self.reader.entity.name + ".vhd",self.reader.entity)
         print((self.TestBenchGenerator.text))
