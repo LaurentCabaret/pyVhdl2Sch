@@ -15,10 +15,10 @@ last edited: Januay 2016
 """
 Ui_MainWindow, QtBaseClass = uic.loadUiType("gui.ui")
 
-from file_manager.vhdl_reader import Vhdl_reader
-from decorator.tbGenerator import TestBenchGenerator
-from tools.options import Options
-from decorator.pdfdrawer import PdfDrawer
+from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from pyvhdl2sch.decorator.tbGenerator import TestBenchGenerator
+from pyvhdl2sch.tools.options import Options
+from pyvhdl2sch.decorator.pdfdrawer import PdfDrawer
 
 class PyVHDL_TOOLS(QMainWindow):
     def __init__(self, parent=None):

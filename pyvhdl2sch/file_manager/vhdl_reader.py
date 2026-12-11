@@ -4,10 +4,10 @@
 import io
 import os
 import re
-from vhdl_objects.entity import Entity
-from vhdl_objects.wire import Wire
-from vhdl_objects.library import Library
-from tools.options import Options
+from pyvhdl2sch.vhdl_objects.entity import Entity
+from pyvhdl2sch.vhdl_objects.wire import Wire
+from pyvhdl2sch.vhdl_objects.library import Library
+from pyvhdl2sch.tools.options import Options
 
 
 class Vhdl_reader:

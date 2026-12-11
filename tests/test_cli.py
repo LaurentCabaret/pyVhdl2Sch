@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "datas" / "test_files" / "demo.vhd"
+DEMO = ROOT / "pyvhdl2sch" / "demo.vhd"
 
 
 def run(script, *args, cwd):

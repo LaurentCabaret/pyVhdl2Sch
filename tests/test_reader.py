@@ -1,7 +1,7 @@
 import pytest
 
-from file_manager.vhdl_reader import Vhdl_reader
-from tools.options import Options
+from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from pyvhdl2sch.tools.options import Options
 
 
 def read_ports(tmp_path, ports):

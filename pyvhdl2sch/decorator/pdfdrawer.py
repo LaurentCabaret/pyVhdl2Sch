@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import cairocffi as cairo
-from tools.options import Options
+from pyvhdl2sch.tools.options import Options
 from colour import Color
 
 # default_font = 'times'

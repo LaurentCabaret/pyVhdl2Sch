@@ -1,6 +1,6 @@
 import pytest
 
-from tools.options import Options
+from pyvhdl2sch.tools.options import Options
 
 
 def analyse(*args):
