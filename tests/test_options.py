@@ -40,3 +40,12 @@ def test_dash_inside_a_file_name(path):
 ])
 def test_fg_color(arg, color):
     assert analyse(arg, "demo.vhd").color == color
+
+
+# Except -x, each argument contains an option but does not start with it.
+@pytest.mark.parametrize("arg", ["-x", "-verbose", "--fgred", "--bgblue", "--ftsvg", "--width=800"])
+def test_unknown_option_is_a_usage_error(capsys, arg):
+    with pytest.raises(SystemExit) as error:
+        analyse(arg, "demo.vhd")
+    assert error.value.code == 2
+    assert "Unknown option: %s" % arg in capsys.readouterr().out

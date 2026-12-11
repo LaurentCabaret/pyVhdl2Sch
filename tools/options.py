@@ -33,21 +33,26 @@ class Options:
             for i in range(1, nb_args):
 
                 if args[i].startswith("-"):
-                    if "-v" in args[i]:
+                    if args[i] == "-v":
                         self.verbose = True
 
-                    if "-fg" in args[i]:
+                    elif args[i].startswith("-fg"):
                         self.color = args[i].replace("-fg", "")
 
-                    if "-bg" in args[i]:
+                    elif args[i].startswith("-bg"):
                         self.background_color = args[i].replace("-bg", "")
                         self.transparency = 1
 
-                    if "-ft" in args[i]:
+                    elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
 
-                    if "-w" in args[i]:
+                    elif args[i].startswith("-w"):
                         self.width = float(args[i].replace("-w", ""))
+
+                    else:
+                        print("Unknown option: %s" % args[i])
+                        self.print_usage()
+                        sys.exit(2)
 
                 else:
                     self.files.append(args[i])
