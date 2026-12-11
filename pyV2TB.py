@@ -19,13 +19,15 @@ def main():
 
     options.analyse_args(sys.argv)
 
+    status = 0
     for i in range(0, len(options.files)):
         filename = options.files[i]
         try:
             reader = Vhdl_reader(filename, options)
         except OSError as error:
             print(error)
-            sys.exit(1)
+            status = 1
+            continue
 
         options.filename = "%s." % reader.entity.name + "%s" % options.format
 
@@ -33,6 +35,8 @@ def main():
             "tb_%s" % reader.entity.name + ".vhd", reader.entity)
 
         print(("The testbench was generated and named : tb_%s." % reader.entity.name + "vhd"))
+
+    sys.exit(status)
 
 
 if __name__ == "__main__":
