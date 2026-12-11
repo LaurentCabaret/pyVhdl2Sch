@@ -70,3 +70,13 @@ def test_no_file_is_a_usage_error(tmp_path, script):
     result = run(script, "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
     assert "Usage" in result.stdout
+
+
+@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
+@pytest.mark.parametrize("path", ["absent.vhd", "rtl"])
+def test_unreadable_file_is_reported(tmp_path, script, path):
+    (tmp_path / "rtl").mkdir()
+    result = run(script, path, cwd=tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "'%s'" % path in result.stdout
+    assert "Traceback" not in result.stderr
