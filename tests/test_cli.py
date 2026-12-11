@@ -63,3 +63,10 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
     result = run("pyV2S.py", arg, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert warning in result.stdout
+
+
+@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
+def test_no_file_is_a_usage_error(tmp_path, script):
+    result = run(script, "-v", cwd=tmp_path)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "Usage" in result.stdout
