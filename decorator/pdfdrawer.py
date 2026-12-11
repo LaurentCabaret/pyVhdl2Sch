@@ -190,9 +190,9 @@ class PdfDrawer:
 
             self.surface = cairo.ImageSurface(
                 cairo.FORMAT_ARGB32,
-                int(self.factor * self.width + self.factor *
-                    self.line_length * 2 + self.factor * bbox_w_margin * 2),
-                int(self.factor * self.height + self.factor * bbox_h_margin * 2))
+                round(self.factor * self.width + self.factor *
+                      self.line_length * 2 + self.factor * bbox_w_margin * 2),
+                max(1, round(self.factor * self.height + self.factor * bbox_h_margin * 2)))
 
         self.context = cairo.Context(self.surface)
         self.draw_background(self.context)

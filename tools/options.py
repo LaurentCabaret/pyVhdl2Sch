@@ -52,10 +52,11 @@ class Options:
                             self.usage_error("Unknown format: %s" % args[i])
 
                     elif args[i].startswith("-w"):
-                        try:
-                            self.width = float(args[i].replace("-w", ""))
-                        except ValueError:
+                        width = args[i].replace("-w", "")
+                        # cairo draws images up to 32767 pixels wide.
+                        if not width.isdecimal() or not 1 <= int(width) <= 32767:
                             self.usage_error("Invalid width: %s" % args[i])
+                        self.width = int(width)
 
                     else:
                         self.usage_error("Unknown option: %s" % args[i])

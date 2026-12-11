@@ -18,7 +18,7 @@ def test_file_only_keeps_defaults():
 def test_usage_example():
     options = analyse("-v", "-ftpng", "-w1000", "-fgred", "-bgblue", "testfile.vhd")
     assert options.files == ["testfile.vhd"]
-    assert (options.verbose, options.format, options.width) == (True, "png", 1000.0)
+    assert (options.verbose, options.format, options.width) == (True, "png", 1000)
     assert (options.color, options.background_color) == ("red", "blue")
 
 
@@ -58,6 +58,10 @@ def test_unknown_option_is_a_usage_error(capsys, arg):
     ("-w", "Missing value: -w"),
     ("-ftjpg", "Unknown format: -ftjpg"),
     ("-wabc", "Invalid width: -wabc"),
+    ("-w0", "Invalid width: -w0"),
+    ("-w-5", "Invalid width: -w-5"),
+    ("-w1.5", "Invalid width: -w1.5"),
+    ("-w32768", "Invalid width: -w32768"),
 ])
 def test_invalid_value_is_a_usage_error(capsys, arg, message):
     with pytest.raises(SystemExit) as error:
