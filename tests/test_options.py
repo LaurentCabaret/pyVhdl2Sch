@@ -49,3 +49,22 @@ def test_unknown_option_is_a_usage_error(capsys, arg):
         analyse(arg, "demo.vhd")
     assert error.value.code == 2
     assert "Unknown option: %s" % arg in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("arg, message", [
+    ("-fg", "Missing value: -fg"),
+    ("-bg", "Missing value: -bg"),
+    ("-ft", "Missing value: -ft"),
+    ("-w", "Missing value: -w"),
+    ("-ftjpg", "Unknown format: -ftjpg"),
+    ("-wabc", "Invalid width: -wabc"),
+])
+def test_invalid_value_is_a_usage_error(capsys, arg, message):
+    with pytest.raises(SystemExit) as error:
+        analyse(arg, "demo.vhd")
+    assert error.value.code == 2
+    assert message in capsys.readouterr().out
+
+
+def test_format_case_is_ignored():
+    assert analyse("-ftSVG", "demo.vhd").format == "SVG"

@@ -36,6 +36,9 @@ class Options:
                     if args[i] == "-v":
                         self.verbose = True
 
+                    elif args[i] in ("-fg", "-bg", "-ft", "-w"):
+                        self.usage_error("Missing value: %s" % args[i])
+
                     elif args[i].startswith("-fg"):
                         self.color = args[i].replace("-fg", "")
 
@@ -45,14 +48,17 @@ class Options:
 
                     elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
+                        if self.format.lower() not in ("pdf", "svg", "ps", "png"):
+                            self.usage_error("Unknown format: %s" % args[i])
 
                     elif args[i].startswith("-w"):
-                        self.width = float(args[i].replace("-w", ""))
+                        try:
+                            self.width = float(args[i].replace("-w", ""))
+                        except ValueError:
+                            self.usage_error("Invalid width: %s" % args[i])
 
                     else:
-                        print("Unknown option: %s" % args[i])
-                        self.print_usage()
-                        sys.exit(2)
+                        self.usage_error("Unknown option: %s" % args[i])
 
                 else:
                     self.files.append(args[i])
@@ -60,6 +66,11 @@ class Options:
         if len(self.files) == 0:
             self.print_usage()
             sys.exit(2)
+
+    def usage_error(self, message):
+        print(message)
+        self.print_usage()
+        sys.exit(2)
 
     def print_usage(self):
         print(" --- Usage: ----")
