@@ -14,3 +14,8 @@ def test_keywords_in_any_case(tmp_path):
     ports = read_ports(tmp_path, "SIGNAL a : IN std_logic; b : Out std_logic; "
                                  "c : BUFFER std_logic; d : InOut std_logic")
     assert ports == [("a", "in", 1), ("b", "out", 1), ("c", "out", 1), ("d", "inout", 1)]
+
+
+def test_comment_right_after_a_semicolon(tmp_path):
+    ports = read_ports(tmp_path, "a : in std_logic;-- note\nq : out std_logic")
+    assert ports == [("a", "in", 1), ("q", "out", 1)]
