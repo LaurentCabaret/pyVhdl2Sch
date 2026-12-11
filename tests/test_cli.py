@@ -101,6 +101,13 @@ def test_unreadable_file_is_reported(tmp_path, script, path):
     assert "Traceback" not in result.stderr
 
 
+@pytest.mark.parametrize("script, output", [("pyV2S.py", "InputGate.pdf"), ("pyV2TB.py", "tb_InputGate.vhd")])
+def test_files_after_an_unreadable_one_are_processed(tmp_path, script, output):
+    result = run(script, "absent.vhd", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert (tmp_path / output).is_file(), result.stdout + result.stderr
+
+
 def test_png_taller_than_10000_pixels(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", cwd=tmp_path)
@@ -126,11 +133,12 @@ def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
 # At -w3000, tall.vhd would be more than 32767 pixels tall.
 def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "tall.png would be" in result.stdout
     assert "Traceback" not in result.stderr
     assert not (tmp_path / "tall.png").exists()
+    assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
 
 
 # The page of tall.vhd, written as a PNG, is longer than its PDF and its PS.

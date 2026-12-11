@@ -19,13 +19,15 @@ def main():
 
     options.analyse_args(sys.argv)
 
+    status = 0
     for i in range(0, len(options.files)):
         filename = options.files[i]
         try:
             reader = Vhdl_reader(filename, options)
         except OSError as error:
             print(error)
-            sys.exit(1)
+            status = 1
+            continue
 
         options.filename = "%s." % reader.entity.name + "%s" % options.format
         try:
@@ -33,9 +35,12 @@ def main():
                                options.format, reader.entity, options)
         except ValueError as error:
             print(error)
-            sys.exit(1)
+            status = 1
+            continue
 
         print(("The schematic was generated and named : %s." % reader.entity.name + "%s" % options.format))
+
+    sys.exit(status)
 
 
 if __name__ == "__main__":
