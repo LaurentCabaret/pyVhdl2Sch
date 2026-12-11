@@ -198,7 +198,8 @@ class PdfDrawer:
         self.draw_background(self.context)
         self.draw_entity(entity)
 
-        self.surface.write_to_png(options.filename)
+        if options.format.lower() == "png":
+            self.surface.write_to_png(options.filename)
 
     def analyse_options(self, options):
 
