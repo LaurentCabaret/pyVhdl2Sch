@@ -10,6 +10,10 @@ type:
 
     ./pyV2S.py myVhdlfile.vhd
 
+or, once installed with pipx, from any folder:
+
+    pyV2S myVhdlfile.vhd
+
 pyVhdl2Sch parses your file, find the entity and creates the coresponding schematic based on the Cairo API.
 
 The result is a pdf file with a very narrow bounding box so you can import it in a latex document (for example) easily.
@@ -55,6 +59,10 @@ Debian like
 in order to install all the dependencies
 
 	sh reqs/linux.sh
+
+To use pyV2S and pyV2TB from any folder, install them with pipx (`sudo apt install pipx`):
+
+    pipx install .
 
 Windows (obsolete)
 -------

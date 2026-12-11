@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyVhdl2Sch"
+version = "0.2.0"
+dependencies = ["cairocffi", "colour"]
+
+[project.scripts]
+pyV2S = "pyV2S:main"
+pyV2TB = "pyV2TB:main"
+
+[tool.setuptools]
+py-modules = ["pyV2S", "pyV2TB"]
+packages = [
+    "pyvhdl2sch",
+    "pyvhdl2sch.decorator",
+    "pyvhdl2sch.file_manager",
+    "pyvhdl2sch.tools",
+    "pyvhdl2sch.vhdl_objects",
+]
+
+[tool.setuptools.package-data]
+pyvhdl2sch = ["demo.vhd"]

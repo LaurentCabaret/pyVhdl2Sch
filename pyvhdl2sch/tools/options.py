@@ -23,7 +23,7 @@ class Options:
         print("Usage : \n pyV2S.py filename.vhd")
 
         print(" **** Enter Demo Mode **** ")
-        self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "datas", "test_files", "demo.vhd"))
+        self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
 
     def analyse_args(self, args):
         nb_args = len(args)
