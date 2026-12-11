@@ -25,7 +25,11 @@ for i in range(0, len(options.files)):
         sys.exit(1)
 
     options.filename = "%s." % reader.entity.name + "%s" % options.format
-    drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
-                       options.format, reader.entity, options)
+    try:
+        drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
+                           options.format, reader.entity, options)
+    except ValueError as error:
+        print(error)
+        sys.exit(1)
 
     print(("The schematic was generated and named : %s." % reader.entity.name + "%s" % options.format))
