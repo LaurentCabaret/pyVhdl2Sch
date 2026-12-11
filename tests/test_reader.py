@@ -24,3 +24,8 @@ def test_comment_right_after_a_semicolon(tmp_path):
 def test_names_declared_together(tmp_path):
     ports = read_ports(tmp_path, "a, b : in std_logic; c,d : out std_logic_vector(3 downto 0)")
     assert ports == [("a", "in", 1), ("b", "in", 1), ("c", "out", 4), ("d", "out", 4)]
+
+
+def test_port_without_a_mode_is_an_input(tmp_path):
+    ports = read_ports(tmp_path, "a : std_logic; q : out std_logic")
+    assert ports == [("a", "in", 1), ("q", "out", 1)]
