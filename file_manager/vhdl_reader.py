@@ -150,7 +150,7 @@ class Vhdl_reader:
 
                 if len(clean_words) == 0:
                     continue
-                if clean_words[0] == "signal":
+                if clean_words[0].lower() == "signal":
                     raw_line = self.remove_signal_from_text(raw_line)
                 self.extract_wire(raw_line)
 
@@ -163,8 +163,7 @@ class Vhdl_reader:
         return " ".join(words)
 
     def remove_signal_from_text(self, text):
-        text = text.replace("signal ", "", 1)
-        return text
+        return text.split(None, 1)[1]
 
     def extract_wire(self, vhdl_wire_line):
         """
@@ -207,7 +206,8 @@ class Vhdl_reader:
             for key in sorted(self.wire_types.keys()):
                 print(("- " + key))
 
-        if vhdl_wire_words[2] == "in":
+        mode = vhdl_wire_words[2].lower()
+        if mode == "in":
             self.entity.add_input(Wire(vhdl_wire_words[0],
                                        self.nb_wires,
                                        wire_property,
@@ -217,7 +217,7 @@ class Vhdl_reader:
                                        self.wire_lower_val,
                                        self.to))
 
-        if vhdl_wire_words[2] == "out" or vhdl_wire_words[2] == "buffer":
+        if mode == "out" or mode == "buffer":
             self.entity.add_output(Wire(vhdl_wire_words[0],
                                         self.nb_wires,
                                         wire_property,
@@ -227,7 +227,7 @@ class Vhdl_reader:
                                         self.wire_lower_val,
                                         self.to))
 
-        if vhdl_wire_words[2] == "inout":
+        if mode == "inout":
             self.entity.add_inout(Wire(vhdl_wire_words[0], self.nb_wires, wire_property, vhdl_wire_words[
                                   2].upper(), vhdl_wire_words[3].upper(), self.wire_upper_val, self.wire_lower_val, up))
 
