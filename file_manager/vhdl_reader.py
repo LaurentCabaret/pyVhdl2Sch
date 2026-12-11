@@ -1,6 +1,7 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+import io
 import os
 import re
 from vhdl_objects.entity import Entity
@@ -15,7 +16,8 @@ class Vhdl_reader:
     Vhdl_reader take the .vhd file and return a full entity
     """
 
-    def __init__(self, filename, options):
+    def __init__(self, filename, options, text=None):
+        """Reads the file filename, or text when given."""
         self.state = "start_parsing"
         self.lib_part = ""
         self.entity_part = ""
@@ -31,7 +33,10 @@ class Vhdl_reader:
         self.wire_upper_val = 0
         self.wire_lower_val = 0
 
-        self.open_file()
+        if text is None:
+            self.open_file()
+        else:
+            self.file = io.StringIO(text)
         self.entity = Entity()
         self.parse_vhdl_file()
         self.parse_entity_part()
