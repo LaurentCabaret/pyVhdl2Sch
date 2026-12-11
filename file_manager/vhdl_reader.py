@@ -177,6 +177,9 @@ class Vhdl_reader:
         wire_property = self.wire_is_a_clock(vhdl_wire_line)
 
         vhdl_wire_words = vhdl_wire_line.split()
+        # A port declared without a mode is an input.
+        if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
+            vhdl_wire_words.insert(2, "in")
 
         wire_type = vhdl_wire_words[3].lower()
         self.wire_types = {
