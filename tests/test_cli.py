@@ -51,3 +51,15 @@ def test_svg_drawn_in_the_fg_color(tmp_path, arg, rgb):
     result = run("pyV2S.py", "-ftsvg", arg, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert stroke_colors(tmp_path / "InputGate.svg") == {rgb}
+
+
+# colour raises ValueError for an unknown name and AttributeError for a malformed hex code.
+@pytest.mark.parametrize("arg, warning", [
+    ("-fgpasunecouleur", "Unknown foreground color 'pasunecouleur': revert to black"),
+    ("-fg#12345", "Unknown foreground color '#12345': revert to black"),
+    ("-bgpasunecouleur", "Unknown background color 'pasunecouleur': revert to white"),
+])
+def test_unknown_color_is_reported(tmp_path, arg, warning):
+    result = run("pyV2S.py", arg, str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert warning in result.stdout

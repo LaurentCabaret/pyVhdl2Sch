@@ -211,15 +211,13 @@ class PdfDrawer:
         try:
             self.color = Color(options.color).rgb
         except:
-            if options.verbose is True:
-                print(" **** Unknow color : revert to black **** ")
+            print(" **** Unknown foreground color '%s': revert to black **** " % options.color)
             self.color = Color("black").rgb
 
         try:
             self.background_color = Color(options.background_color).rgb
         except:
-            if options.verbose is True:
-                print(" **** Unknow color : revert to white (background) **** ")
+            print(" **** Unknown background color '%s': revert to white **** " % options.background_color)
             self.background_color = Color("white").rgb
 
         self.transparency = options.transparency
