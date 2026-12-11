@@ -53,6 +53,12 @@ def test_testbench_of_a_dashed_file_name(tmp_path):
     assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
 
 
+def test_demo_from_any_folder(tmp_path):
+    result = run("pyV2S.py", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
+
+
 # CSS green is #008000, and #caf is #ccaaff.
 @pytest.mark.parametrize("arg, rgb", [
     ("-fggreen", (0, 128, 0)),
