@@ -26,6 +26,11 @@ def stroke_colors(svg):
     return colors
 
 
+def png_size(png):
+    """Width and height of a PNG file: bytes 16 to 24, as big-endian integers."""
+    return struct.unpack(">II", png.read_bytes()[16:24])
+
+
 @pytest.mark.parametrize("path", ["a-b/demo.vhd", "uart-rx.vhd", "top-v2.vhd", "my-work/a.vhd"])
 def test_schematic_of_a_dashed_file_name(tmp_path, path):
     (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +93,19 @@ def test_png_taller_than_10000_pixels(tmp_path):
     (tmp_path / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
     result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    # In a PNG file, bytes 16 to 24 hold the width and the height, as big-endian integers.
-    width, height = struct.unpack(">II", (tmp_path / "tall.png").read_bytes()[16:24])
+    width, height = png_size(tmp_path / "tall.png")
     assert width == 600 and height > 10000
+
+
+def test_png_has_the_requested_width(tmp_path):
+    result = run("pyV2S.py", "-ftpng", "-w10", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert png_size(tmp_path / "InputGate.png") == (10, 5)
+
+
+def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
+    name = "an_entity_with_a_long_name_and_one_port"
+    (tmp_path / "wide.vhd").write_text("entity %s is\n  port (\n    x : in std_logic\n  );\nend %s;\n" % (name, name))
+    result = run("pyV2S.py", "-ftpng", "-w3", "wide.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert png_size(tmp_path / (name + ".png")) == (3, 1)
