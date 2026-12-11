@@ -31,6 +31,12 @@ def png_size(png):
     return struct.unpack(">II", png.read_bytes()[16:24])
 
 
+def write_tall_entity(folder):
+    """Write tall.vhd, an entity with 201 ports, in folder."""
+    ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
+    (folder / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
+
+
 @pytest.mark.parametrize("path", ["a-b/demo.vhd", "uart-rx.vhd", "top-v2.vhd", "my-work/a.vhd"])
 def test_schematic_of_a_dashed_file_name(tmp_path, path):
     (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
@@ -89,8 +95,7 @@ def test_unreadable_file_is_reported(tmp_path, script, path):
 
 
 def test_png_taller_than_10000_pixels(tmp_path):
-    ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
-    (tmp_path / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
+    write_tall_entity(tmp_path)
     result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     width, height = png_size(tmp_path / "tall.png")
@@ -109,3 +114,11 @@ def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
     result = run("pyV2S.py", "-ftpng", "-w3", "wide.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert png_size(tmp_path / (name + ".png")) == (3, 1)
+
+
+# At -w3000, tall.vhd would be more than 32767 pixels tall: cairo refuses to draw it.
+def test_failed_png_leaves_no_file(tmp_path):
+    write_tall_entity(tmp_path)
+    result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", cwd=tmp_path)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert not (tmp_path / "tall.png").exists()
