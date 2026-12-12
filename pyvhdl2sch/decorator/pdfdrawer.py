@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import cairocffi as cairo
-from tools.options import Options
+from pyvhdl2sch.tools.options import Options
 from colour import Color
 
 # default_font = 'times'
@@ -155,7 +155,7 @@ class PdfDrawer:
         self.background_color = (0, 0, 0)
         self.analyse_options(options)
 
-        self.surface = cairo.SVGSurface(filename, 10, 10)
+        self.surface = cairo.SVGSurface(None, 10, 10)
         self.context = cairo.Context(self.surface)
 
         self.factor = 1
@@ -164,7 +164,7 @@ class PdfDrawer:
         self.line_length = default_line_length
 
         self.surface = cairo.PDFSurface(
-            filename, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
+            None, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
 
         self.context = cairo.Context(self.surface)
         self.compute_wire_length(entity)
@@ -187,39 +187,37 @@ class PdfDrawer:
         if options.format.lower() == "png":
             self.factor = float(
                 options.width / (self.width + self.factor * self.line_length * 2 + self.factor * bbox_w_margin * 2))
-
-            stride = cairo.ImageSurface.format_stride_for_width(
-                cairo.FORMAT_ARGB32, 10000)
-            data = bytearray(stride * 10000)
-            # stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, int(self.width)+1)
-            # data = bytearray(stride * int(self.height))
+            height = max(1, round(self.factor * self.height + self.factor * bbox_h_margin * 2))
+            # cairo draws images up to 32767 pixels tall.
+            if height > 32767:
+                raise ValueError("%s would be %d pixels tall, more than 32767: use a smaller -w"
+                                 % (options.filename, height))
 
             self.surface = cairo.ImageSurface(
                 cairo.FORMAT_ARGB32,
-                int(self.factor * self.width + self.factor *
-                    self.line_length * 2 + self.factor * bbox_w_margin * 2),
-                int(self.factor * self.height + self.factor * bbox_h_margin * 2), data, stride)
+                round(self.factor * self.width + self.factor *
+                      self.line_length * 2 + self.factor * bbox_w_margin * 2),
+                height)
 
         self.context = cairo.Context(self.surface)
         self.draw_background(self.context)
         self.draw_entity(entity)
 
-        self.surface.write_to_png(options.filename)
+        if options.format.lower() == "png":
+            self.surface.write_to_png(options.filename)
 
     def analyse_options(self, options):
 
         try:
             self.color = Color(options.color).rgb
         except:
-            if options.verbose is True:
-                print(" **** Unknow color : revert to black **** ")
+            print(" **** Unknown foreground color '%s': revert to black **** " % options.color)
             self.color = Color("black").rgb
 
         try:
             self.background_color = Color(options.background_color).rgb
         except:
-            if options.verbose is True:
-                print(" **** Unknow color : revert to white (background) **** ")
+            print(" **** Unknown background color '%s': revert to white **** " % options.background_color)
             self.background_color = Color("white").rgb
 
         self.transparency = options.transparency

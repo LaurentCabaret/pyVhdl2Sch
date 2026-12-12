@@ -1,7 +1,7 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
-from tools.options import Options
+from pyvhdl2sch.tools.options import Options
 
 clk_period = 10
 clk_period_2 = clk_period / 2

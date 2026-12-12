@@ -1,5 +1,5 @@
-test: gui.py test.py
-	python test.py
+test:
+	python3 -m pytest
 
-gui.py: gui.ui
-		pyuic4 gui.ui > gui.py
+gui:
+	python3 test.py
