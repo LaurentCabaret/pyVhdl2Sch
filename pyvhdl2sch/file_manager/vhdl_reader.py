@@ -1,11 +1,13 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+import io
 import os
-from vhdl_objects.entity import Entity
-from vhdl_objects.wire import Wire
-from vhdl_objects.library import Library
-from tools.options import Options
+import re
+from pyvhdl2sch.vhdl_objects.entity import Entity
+from pyvhdl2sch.vhdl_objects.wire import Wire
+from pyvhdl2sch.vhdl_objects.library import Library
+from pyvhdl2sch.tools.options import Options
 
 
 class Vhdl_reader:
@@ -14,12 +16,16 @@ class Vhdl_reader:
     Vhdl_reader take the .vhd file and return a full entity
     """
 
-    def __init__(self, text):
+    def __init__(self, filename, options, text=None):
+        """Reads the file filename, or text when given."""
         self.state = "start_parsing"
         self.lib_part = ""
         self.entity_part = ""
 
-        self.file = text
+        self.long_file_name = filename
+        self.extract_file_name(self.long_file_name)
+
+        self.file = None
         self.entity = None
 
         self.nb_wires = 0
@@ -27,11 +33,19 @@ class Vhdl_reader:
         self.wire_upper_val = 0
         self.wire_lower_val = 0
 
-        # self.open_file()
+        if text is None:
+            self.open_file()
+        else:
+            self.file = io.StringIO(text)
         self.entity = Entity()
         self.parse_vhdl_file()
         self.parse_entity_part()
 
+
+
+        if options.verbose is True:
+            self.verbose()
+        self.close_file()
 
     def set_to_32(self, nope):
         self.nb_wires = 32
@@ -58,7 +72,7 @@ class Vhdl_reader:
                 self.nb_wires = self.compute_wire_number(
                     upper_val, lower_val)
 
-        else:
+        elif bus_direction == "to":
             up = True
             upper_val = bus_description[2]
             lower_val = bus_description[0]
@@ -67,73 +81,71 @@ class Vhdl_reader:
             except:
                 self.nb_wires = self.compute_wire_number(
                     upper_val, lower_val)
+        else:
+            raise ValueError("Unsupported range: %s" % " ".join(bus_description))
 
         self.wire_upper_val = upper_val
         self.wire_lower_val = lower_val
         self.to = up
 
-    def extract_text(self, text):
+    def extract_file_name(self, long_file_name):
         self.filename = long_file_name.split("/")[-1]
 
     def parse_vhdl_file(self):
-                vhdl_part = ""
-                text = self.file.split("\n")
-                print(text)
-                for raw_line in text:
-                    # remove comemnts and add spaces around some symbols
-                    raw_line = self.clean_line(raw_line)
-                    # put all the file on one line
-                    vhdl_part = vhdl_part + raw_line
-                print(vhdl_part)
-                # split the line at each ;
-                for raw_line in vhdl_part.split(";"):
-                    # split the line at each space
-                    real_words = raw_line.split()
-                    # the same but  with lowercase
-                    clean_words = raw_line.lower().split()
+        vhdl_part = ""
+        for raw_line in self.file:
+            # remove comemnts and add spaces around some symbols
+            raw_line = self.clean_line(raw_line)
+            # put all the file on one line
+            vhdl_part = vhdl_part + raw_line
 
-                    # remove blank line (just in case)
-                    # need to find a case
-                    if len(clean_words) == 0:
-                        continue
+        # split the line at each ;
+        for raw_line in vhdl_part.split(";"):
+            # split the line at each space
+            real_words = raw_line.split()
+            # the same but  with lowercase
+            clean_words = raw_line.lower().split()
 
-                    # now the file looks better we can parse it much easier
-                    # look at it if you want
-                    # print raw_line
-                    if self.state == "start_parsing":
-                        if "entity" in clean_words:
-                            if "is" in clean_words:
-                                # ok we just found the start of the entity so locate
-                                # entity name
-                                locate_entity = clean_words.index("entity")
-                                self.entity.set_name(real_words[locate_entity + 1])
-                                # and look for port definitions
-                                self.state = "parse_entity"
+            # remove blank line (just in case)
+            # need to find a case
+            if len(clean_words) == 0:
+                continue
 
-                                # if port definition is just after entity (eg no
-                                # Generic)
+            # now the file looks better we can parse it much easier
+            # look at it if you want
+            # print raw_line
+            if self.state == "start_parsing":
+                if "entity" in clean_words:
+                    if "is" in clean_words:
+                        # ok we just found the start of the entity so locate
+                        # entity name
+                        locate_entity = clean_words.index("entity")
+                        self.entity.set_name(real_words[locate_entity + 1])
+                        # and look for port definitions
+                        self.state = "parse_entity"
 
-                                if "port" in clean_words:
-                                    locate_port = clean_words.index("port")
-                                    for i in range(locate_port, len(clean_words)):
-                                        self.entity_part += real_words[i] + " "
-                                    self.entity_part += "\n"
-                        else:
-                            self.lib_part += raw_line + "\n"
+                        # if port definition is just after entity (eg no
+                        # Generic)
+
+                        if "port" in clean_words:
+                            locate_port = clean_words.index("port")
+                            for i in range(locate_port, len(clean_words)):
+                                self.entity_part += real_words[i] + " "
+                            self.entity_part += "\n"
+                else:
+                    self.lib_part += raw_line + "\n"
+            else:
+                if self.state == "parse_entity":
+                    if "end" in clean_words:
+                        locate_end = clean_words.index("end")
+                        self.state = "after_entity"
                     else:
-                        if self.state == "parse_entity":
-                            if "end" in clean_words:
-                                locate_end = clean_words.index("end")
-                                if real_words[locate_end + 1] == self.entity.name:
-                                    self.state = "after_entity"
-                            else:
-                                self.entity_part += raw_line + "\n"
+                        self.entity_part += raw_line + "\n"
 
     def parse_entity_part(self):
         state = "start_parsing"
         for raw_line in self.entity_part.split("\n"):
             raw_line = self.clean_line(raw_line)
-            print(raw_line)
             clean_words = raw_line.lower().split()
             # Generic not used so we neglect it
             if state == "start_parsing":
@@ -146,9 +158,11 @@ class Vhdl_reader:
 
                 if len(clean_words) == 0:
                     continue
-                if clean_words[0] == "signal":
+                if clean_words[0].lower() == "signal":
                     raw_line = self.remove_signal_from_text(raw_line)
-                self.extract_wire(raw_line)
+                names, colon, declaration = raw_line.partition(":")
+                for name in names.split(","):
+                    self.extract_wire(name + " " + colon + declaration)
 
         pass
 
@@ -159,8 +173,7 @@ class Vhdl_reader:
         return " ".join(words)
 
     def remove_signal_from_text(self, text):
-        text = text.replace("signal ", "", 1)
-        return text
+        return text.split(None, 1)[1]
 
     def extract_wire(self, vhdl_wire_line):
         """
@@ -172,8 +185,9 @@ class Vhdl_reader:
         wire_property = self.wire_is_a_clock(vhdl_wire_line)
 
         vhdl_wire_words = vhdl_wire_line.split()
-
-        wire_type = vhdl_wire_words[3].lower()
+        # A port declared without a mode is an input.
+        if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
+            vhdl_wire_words.insert(2, "in")
 
         self.wire_types = {
             "integer": self.set_to_32,
@@ -185,6 +199,10 @@ class Vhdl_reader:
             "unsigned": self.set_to_n,
             "signed": self.set_to_n,
         }
+        # A resolution function can come before the type, as in "p : out x_res std_logic".
+        if len(vhdl_wire_words) > 4 and vhdl_wire_words[4].lower() in self.wire_types:
+            del vhdl_wire_words[3]
+        wire_type = vhdl_wire_words[3].lower()
 
         keys = sorted(self.wire_types.keys())
 
@@ -197,13 +215,15 @@ class Vhdl_reader:
                 print(("guilty sentence: %s" % vhdl_wire_words))
         else:
             self.nb_wires = wire_type
+            print(wire_type)
             print("Warning - a special port type is used or your entity is not well formated.")
             print("by default I used your type name as a wire name")
             print("Here is the official supported type list :")
             for key in sorted(self.wire_types.keys()):
                 print(("- " + key))
 
-        if vhdl_wire_words[2] == "in":
+        mode = vhdl_wire_words[2].lower()
+        if mode == "in":
             self.entity.add_input(Wire(vhdl_wire_words[0],
                                        self.nb_wires,
                                        wire_property,
@@ -213,7 +233,7 @@ class Vhdl_reader:
                                        self.wire_lower_val,
                                        self.to))
 
-        if vhdl_wire_words[2] == "out" or vhdl_wire_words[2] == "buffer":
+        if mode == "out" or mode == "buffer":
             self.entity.add_output(Wire(vhdl_wire_words[0],
                                         self.nb_wires,
                                         wire_property,
@@ -223,7 +243,7 @@ class Vhdl_reader:
                                         self.wire_lower_val,
                                         self.to))
 
-        if vhdl_wire_words[2] == "inout":
+        if mode == "inout":
             self.entity.add_inout(Wire(vhdl_wire_words[0], self.nb_wires, wire_property, vhdl_wire_words[
                                   2].upper(), vhdl_wire_words[3].upper(), self.wire_upper_val, self.wire_lower_val, up))
 
@@ -239,30 +259,21 @@ class Vhdl_reader:
         return wire_property
 
     def compute_wire_number(self, up, low):
-        low = low.replace(" ", "")
-        try:
-            upper_val = int(up)
-            return self.wire_number_upper_is_int(upper_val, low)
-        except:
-            left_up = up.split("-")[0]
-            right_up = up.split("-")[1]
-            lower_val = int(low)
-            return self.wire_number_upper_is_not_int(left_up, right_up, lower_val)
-
-    def wire_number_upper_is_not_int(self, left_up, right_up, lower_val):
-        if -int(right_up) - lower_val + 1 == 0:
-            return left_up
-        else:
-            return left_up + "-" + "%s" % -(-int(right_up) - lower_val + 1)
-
-    def wire_number_upper_is_int(self, upper_val, low):
-        try:
-            lower_val = int(low)
-            return int(upper_val) - int(lower_val) + 1
-        except:
-            left_low = low.split("-")[0]
-            right_low = low.split("-")[1]
-            return - int(right_low) + 1 + "-" + upper_val
+        """up - low + 1, for bounds that add and subtract integers and other terms, as N/2+M-1."""
+        coefficients = {}
+        for sign, bound in ((1, up), (-1, low), (1, "1")):
+            for minus, term in re.findall(r"(-?)([^+-]+)", bound):
+                value = -sign if minus else sign
+                if term.isdigit():
+                    term, value = "", value * int(term)
+                coefficients[term] = coefficients.get(term, 0) + value
+        width = ""
+        for term, value in coefficients.items():
+            if term:
+                width += (("-" if value < 0 else "+") + term) * abs(value)
+            elif value:
+                width += "%+d" % value
+        return width.lstrip("+")
 
     def clean_line(self, text):
         clean_line = self.remove_comment(text)
@@ -271,17 +282,16 @@ class Vhdl_reader:
         clean_line = clean_line.replace(')', ' ) ')
         clean_line = clean_line.replace(' -', '-')
         clean_line = clean_line.replace('- ', '-')
+        clean_line = clean_line.replace(' +', '+')
+        clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
         return clean_line
 
     def remove_comment(self, text):
-        words = text.split()
-        print(words)
+        words = text.split("--")[0].split()
         clean_line = ""
         for i in range(0, len(words)):
-            if "--" in words[i]:
-                break
             clean_line += words[i] + " "
         return clean_line
 

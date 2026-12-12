@@ -23,40 +23,61 @@ class Options:
         print("Usage : \n pyV2S.py filename.vhd")
 
         print(" **** Enter Demo Mode **** ")
-        self.files.append("datas/test_files/demo.vhd")
+        self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
 
     def analyse_args(self, args):
         nb_args = len(args)
         if nb_args == 1:
             self.no_args_go_demo()
+        elif "-h" in args or "--help" in args:
+            self.print_usage()
+            sys.exit(0)
         else:
             for i in range(1, nb_args):
 
-                if "-" in args[i]:
-                    if "-v" in args[i]:
+                if args[i].startswith("-"):
+                    if args[i] == "-v":
                         self.verbose = True
 
-                    if "-fg" in args[i]:
-                        self.color = args[i].strip("-fg")
+                    elif args[i] in ("-fg", "-bg", "-ft", "-w"):
+                        self.usage_error("Missing value: %s" % args[i])
 
-                    if "-bg" in args[i]:
+                    elif args[i].startswith("-fg"):
+                        self.color = args[i].replace("-fg", "")
+
+                    elif args[i].startswith("-bg"):
                         self.background_color = args[i].replace("-bg", "")
                         self.transparency = 1
 
-                    if "-ft" in args[i]:
+                    elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
+                        if self.format.lower() not in ("pdf", "svg", "ps", "png"):
+                            self.usage_error("Unknown format: %s" % args[i])
 
-                    if "-w" in args[i]:
-                        self.width = float(args[i].replace("-w", ""))
+                    elif args[i].startswith("-w"):
+                        width = args[i].replace("-w", "")
+                        # cairo draws images up to 32767 pixels wide.
+                        if not width.isdecimal() or not 1 <= int(width) <= 32767:
+                            self.usage_error("Invalid width: %s" % args[i])
+                        self.width = int(width)
+
+                    else:
+                        self.usage_error("Unknown option: %s" % args[i])
 
                 else:
                     self.files.append(args[i])
 
         if len(self.files) == 0:
-            self.print_usage()
+            self.usage_error("No vhdl file given")
+
+    def usage_error(self, message):
+        print(message)
+        self.print_usage()
+        sys.exit(2)
 
     def print_usage(self):
         print(" --- Usage: ----")
+        print(" -h : this help, also --help")
         print(" -v : verbose mode")
         print("-fg : foreground color -- example '-fgred' or '-fg#123456'")
         print("-bg : background color -- example '-bgred' or '-bg#123456'")

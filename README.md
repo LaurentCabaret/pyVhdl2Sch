@@ -10,12 +10,18 @@ type:
 
     ./pyV2S.py myVhdlfile.vhd
 
+or, once installed with pipx, from any folder:
+
+    pyV2S myVhdlfile.vhd
+
 pyVhdl2Sch parses your file, find the entity and creates the coresponding schematic based on the Cairo API.
 
 The result is a pdf file with a very narrow bounding box so you can import it in a latex document (for example) easily.
 
 Full usage
 ==========
+
+  * -h or --help : show the usage
 
   * -v : verbose mode
 
@@ -55,7 +61,10 @@ Debian like
 in order to install all the dependencies
 
 	sh reqs/linux.sh
-	sh reqs/update_pip_packages
+
+To use pyV2S and pyV2TB from any folder, install them with pipx (`sudo apt install pipx`):
+
+    pipx install .
 
 Windows (obsolete)
 -------
@@ -64,7 +73,7 @@ Windows (obsolete)
  * install cffi dll by downloading and executing cffi‑0.8.6.win32‑py2.7.exe on http://www.lfd.uci.edu/~gohlke/pythonlibs/#cffi
  * install pip if needed
  * in PowerShell (or cmd) 
-     python -m pip install pylint pep8>=1.3.3 pytest-pep8 cairocffi colour
+     python -m pip install pylint cairocffi colour
  
 OSX (obsolete)
 ---
@@ -75,6 +84,12 @@ OSX (obsolete)
  * `pip install -r reqs/requirements.txt`
  * `python pyVhdl.py yourfile.vhd`
  
+Tests
+=====
+The tests need pytest (Debian: `sudo apt install python3-pytest`). From the repository root:
+
+    python3 -m pytest
+
 How to help
 ===========
 
