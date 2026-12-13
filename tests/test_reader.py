@@ -86,6 +86,20 @@ def test_unsupported_range_is_reported(tmp_path, bounds):
     assert ports == [("b", "in", "????"), ("a", "in", 1)]
 
 
+# The message says why, without calling the VHDL wrong.
+def test_message_of_a_width_drawn_as_unknown(tmp_path, capsys):
+    assert read_ports(tmp_path, "b : in std_logic_vector(t'range)") == [("b", "in", "????")]
+    assert capsys.readouterr().out == ("Port b: the width of std_logic_vector(t'range) is not computed, "
+                                       "so it is drawn as ????\n")
+
+
+# A range the reader does not read, which GHDL refuses, is said so.
+def test_message_of_a_range_not_read(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in STD_LOGIC_VECTOR range 7 downto 0; q : out std_logic")
+    assert ports == [("a", "in", "????"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port a: the range after STD_LOGIC_VECTOR is not read, so it is drawn as ????\n"
+
+
 # A vector without a range, as in T6.vhd: its width is set where the entity is used.
 def test_vector_without_a_range(tmp_path, capsys):
     ports = read_ports(tmp_path, "a : in unsigned; q : out STD_LOGIC_VECTOR")

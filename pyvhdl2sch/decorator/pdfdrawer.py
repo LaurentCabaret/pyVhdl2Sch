@@ -60,17 +60,20 @@ def width(wire):
               % (wire.name, wire.subtype(), type_mark))
         return type_mark
     if name in VECTORS:
+        # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
+        if wire.range_unread:
+            print("Port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
+            return "????"
         # Its width is set where the entity is used.
-        if wire.constraint is None and not wire.range_unread:
+        if wire.constraint is None:
             print("Port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
             return type_mark
-        bounds = wire.constraint or []
+        bounds = wire.constraint
         if len(bounds) == 3 and bounds[1].lower() == "downto":
             return range_width(bounds[0], bounds[2])
         if len(bounds) == 3 and bounds[1].lower() == "to":
             return range_width(bounds[2], bounds[0])
-        print("!!!!!! Your entity is not well formated. Please check it !!!!!")
-        print("guilty sentence: %s : %s" % (wire.name, wire.subtype()))
+        print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     print(type_mark)
     print("Warning - a special port type is used or your entity is not well formated.")
