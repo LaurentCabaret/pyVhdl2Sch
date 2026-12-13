@@ -51,7 +51,7 @@ class Options:
 
                     elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
-                        if self.format.lower() not in ("pdf", "svg", "ps", "png"):
+                        if self.format.lower() not in ("pdf", "svg", "png"):
                             self.usage_error("Unknown format: %s" % args[i])
 
                     elif args[i].startswith("-w"):
@@ -82,7 +82,7 @@ class Options:
         print("-fg : foreground color -- example '-fgred' or '-fg#123456'")
         print("-bg : background color -- example '-bgred' or '-bg#123456'")
         print("      !! important if -bg is not present background is transparent in png mode")
-        print("-ft : format mode, pdf, svg, ps, png -- example : '-ftpng'")
+        print("-ft : format mode, pdf, svg, png -- example : '-ftpng'")
         print(" -w : width of the image in pixels -- only usefull for png format")
         print("")
         print("example : ")

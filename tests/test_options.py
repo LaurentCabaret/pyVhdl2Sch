@@ -68,6 +68,7 @@ def test_help_exits_with_0(capsys, args):
     ("-ft", "Missing value: -ft"),
     ("-w", "Missing value: -w"),
     ("-ftjpg", "Unknown format: -ftjpg"),
+    ("-ftps", "Unknown format: -ftps"),
     ("-wabc", "Invalid width: -wabc"),
     ("-w0", "Invalid width: -w0"),
     ("-w-5", "Invalid width: -w-5"),
