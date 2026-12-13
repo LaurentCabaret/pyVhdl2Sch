@@ -17,11 +17,13 @@ py-modules = ["pyV2S", "pyV2TB"]
 packages = [
     "pyvhdl2sch",
     "pyvhdl2sch.decorator",
+    "pyvhdl2sch.fonts",
     "pyvhdl2sch.file_manager",
     "pyvhdl2sch.tools",
     "pyvhdl2sch.vhdl_objects",
 ]
 
 [tool.setuptools.package-data]
-pyvhdl2sch = ["demo.vhd", "fonts/*.ttf", "fonts/OFL.txt"]
+pyvhdl2sch = ["demo.vhd"]
+"pyvhdl2sch.fonts" = ["*.ttf", "OFL.txt"]
 "pyvhdl2sch.decorator" = ["schematic.typ"]
