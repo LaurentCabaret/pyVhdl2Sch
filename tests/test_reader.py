@@ -19,6 +19,31 @@ def test_entity_closed_by_end_alone(tmp_path):
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 
+# The ports that follow, of a component, an instance or the next entity, are not the entity's.
+@pytest.mark.parametrize("rest", [
+    "architecture sim of tb is\n  component dut\n    port (a : in std_logic; q : out std_logic);\n"
+    "  end component;\nbegin\nend sim;\n",
+    "architecture sim of tb is\nbegin\n  u : entity work.dut port map (r => r);\nend sim;\n",
+    "entity other is\n  port (a : in std_logic);\nend other;\n",
+], ids=["component", "instance", "next entity"])
+@pytest.mark.parametrize("entity", ["entity tb is\nend tb;\n", "entity tb is\nbegin\nend tb;\n"], ids=["end", "begin"])
+def test_entity_without_ports(tmp_path, entity, rest):
+    path = tmp_path / "tb.vhd"
+    path.write_text(entity + "\n" + rest)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, entity.inputs + entity.outputs + entity.inouts) == ("tb", [])
+
+
+# An "end" in the generic clause does not end the entity.
+@pytest.mark.parametrize("generic", ['G : string := "at end of frame"', "G : integer := 1 /* end */"],
+                         ids=["string", "comment"])
+def test_end_in_the_generic_clause(tmp_path, generic):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (%s);\n  port (a : in std_logic);\nend e;\n" % generic)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
+
+
 def test_keywords_in_any_case(tmp_path):
     ports = read_ports(tmp_path, "SIGNAL a : IN std_logic; b : Out std_logic; "
                                  "c : BUFFER std_logic; d : InOut std_logic")

@@ -118,6 +118,9 @@ class Vhdl_reader:
                         self.entity.set_name(real_words[locate_entity + 1])
                         # and look for port definitions
                         self.state = "parse_entity"
+                        # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
+                        if clean_words[locate_entity + 3:locate_entity + 4] in (["end"], ["begin"]):
+                            self.state = "after_entity"
 
                         # if port definition is just after entity (eg no
                         # Generic)
