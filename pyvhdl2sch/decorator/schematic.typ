@@ -1,0 +1,94 @@
+// The schematic of one entity, drawn by Typst.
+// pdfdrawer.py passes the entity as JSON in sys.inputs.entity:
+//   name, fg, bg (hex colors), and inputs, inouts, outputs: lists of
+//   {name, label, clk}, where label is the bus width as text, or none for one wire.
+// Lengths are in points.
+
+#let e = json(bytes(sys.inputs.entity))
+#let fg = rgb(e.fg)
+
+#let radius = 3pt
+#let rank-separation = 15pt
+#let rank-top-margin = 20pt
+#let default-line-length = 35pt
+#let inout-margin = 7pt
+#let margin = 7pt
+#let symbol-size = 6pt
+#let name-margin = 8pt
+
+#set page(width: auto, height: auto, margin: 0pt)
+// The names are in Jura Medium, the title in Jura Bold.
+// VHDL names are drawn as they are written: no ligatures, no hyphenation.
+#set text(font: "Jura", weight: "medium", size: 12pt, fill: fg, ligatures: false, hyphenate: false)
+
+// Text placed with its baseline at (x, y); align: left, or right to end at x.
+#let at-baseline(x, y, body, align: left) = context {
+  let width = measure(body).width
+  let ascent = measure(text(top-edge: "bounds", bottom-edge: "baseline", body)).height
+  let dx = if align == right { x - width } else { x }
+  place(dx: dx, dy: y - ascent, text(top-edge: "bounds", bottom-edge: "baseline", body))
+}
+
+#let wire-stroke = 1pt + fg
+
+#let wire(w, rank, x, side, line-length) = {
+  let y = rank-top-margin + rank * rank-separation
+  if w.dir == "inout" { y += inout-margin }
+  let toward = if side == left { -1 } else { 1 }
+  place(line(start: (x, y), end: (x + toward * line-length, y), stroke: wire-stroke))
+  if w.clk and side == left {
+    place(curve(stroke: wire-stroke,
+      curve.move((x, y - 5pt)), curve.line((x + 5pt, y)), curve.line((x, y + 5pt))))
+  }
+  if w.label != none {
+    let middle = x + toward * line-length / 2
+    place(line(start: (middle + symbol-size / 2, y - symbol-size / 2),
+               end: (middle - symbol-size / 2, y + symbol-size / 2), stroke: wire-stroke))
+    let label = text(size: 8pt, w.label)
+    context {
+      let ink = measure(text(top-edge: "bounds", bottom-edge: "bounds", label)).height
+      at-baseline(middle - measure(label).width / 2, y - ink, label)
+    }
+  }
+  if side == left {
+    at-baseline(x + name-margin, y + symbol-size / 2, text(w.name))
+  } else {
+    at-baseline(x - name-margin, y + symbol-size / 2, text(w.name), align: right)
+  }
+}
+
+#context {
+  let advance(body) = measure(body).width
+  let left-wires = e.inputs.map(w => w + (dir: "in")) + e.inouts.map(w => w + (dir: "inout"))
+  let right-wires = e.outputs.map(w => w + (dir: "out"))
+  let widest(wires) = calc.max(-1pt, ..wires.map(w => advance(text(w.name))))
+
+  // The title, in bold: Jura has no italic.
+  let title = text(weight: "bold", e.name)
+  // The box: wide enough for the longest names on both sides, or for the title.
+  let width = calc.max(widest(left-wires) + widest(right-wires) + 20pt, advance(title) + 20pt)
+  let rows = calc.max(left-wires.len(), right-wires.len())
+  let height = rows * rank-separation + rank-top-margin
+  if e.inouts.len() > 0 { height += inout-margin }
+
+  // The wires are long enough for their bus width. The labels are drawn in 8 points,
+  // but measured in 10, which leaves room around them.
+  let labels = (left-wires + right-wires).filter(w => w.label != none)
+  let line-length = calc.max(default-line-length, ..labels.map(w => advance(text(size: 10pt, w.label))))
+
+  let x = margin + line-length
+  let y = margin
+  let ink = text(top-edge: "bounds", bottom-edge: "bounds", title)
+
+  [#metadata((width: (width + 2 * line-length + 2 * margin) / 1pt,
+              height: (height + 2 * margin) / 1pt)) <size>]
+  box(width: width + 2 * line-length + 2 * margin, height: height + 2 * margin, fill: rgb(e.bg), {
+    place(dx: x - radius, dy: y - radius,
+      rect(width: width + 2 * radius, height: height + 2 * radius, radius: radius, stroke: 2pt + fg))
+    // The baseline of the title is one ink height below the top of the box.
+    let ink-height = measure(ink).height
+    at-baseline(x + width / 2 - advance(title) / 2, y + ink-height, title)
+    for (i, w) in left-wires.enumerate() { wire(w, i + 1, x - radius, left, line-length) }
+    for (i, w) in right-wires.enumerate() { wire(w, i + 1, x + width + radius, right, line-length) }
+  })
+}

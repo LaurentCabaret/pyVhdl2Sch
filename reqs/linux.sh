@@ -1,1 +1,0 @@
-sudo apt-get install python3-cairocffi python3-colour fonts-jura

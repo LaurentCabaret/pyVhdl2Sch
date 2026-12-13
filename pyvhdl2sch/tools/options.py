@@ -4,6 +4,10 @@
 import os
 import sys
 
+# A PNG is at most 10000 pixels on each side: drawing one takes about
+# 8 bytes per pixel, so 800 MB at most.
+MAX_PNG_SIDE = 10000
+
 
 class Options:
 
@@ -56,8 +60,7 @@ class Options:
 
                     elif args[i].startswith("-w"):
                         width = args[i].replace("-w", "")
-                        # cairo draws images up to 32767 pixels wide.
-                        if not width.isdecimal() or not 1 <= int(width) <= 32767:
+                        if not width.isdecimal() or not 1 <= int(width) <= MAX_PNG_SIDE:
                             self.usage_error("Invalid width: %s" % args[i])
                         self.width = int(width)
 

@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyVhdl2Sch"
 version = "0.2.0"
-dependencies = ["cairocffi", "colour"]
+requires-python = ">=3.9"
+dependencies = ["typst==0.15.2", "colour"]
 
 [project.scripts]
 pyV2S = "pyV2S:main"
@@ -22,4 +23,5 @@ packages = [
 ]
 
 [tool.setuptools.package-data]
-pyvhdl2sch = ["demo.vhd"]
+pyvhdl2sch = ["demo.vhd", "fonts/*.ttf", "fonts/OFL.txt"]
+"pyvhdl2sch.decorator" = ["schematic.typ"]

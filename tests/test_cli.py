@@ -16,14 +16,8 @@ def run(script, *args, cwd):
 
 
 def stroke_colors(svg):
-    """Distinct stroke colors as (r, g, b) in 0..255.
-
-    Cairo writes them in percent, with float noise: rgb(0%, 50.196078%, 0.000000000000016719%).
-    """
-    colors = set()
-    for value in re.findall(r'stroke="rgb\(([^)]*)\)"', svg.read_text()):
-        colors.add(tuple(round(float(part.rstrip("%")) * 255 / 100) for part in value.split(",")))
-    return colors
+    """Distinct stroke colors as (r, g, b) in 0..255. Typst writes them in hex: stroke="#008000"."""
+    return {tuple(bytes.fromhex(value)) for value in re.findall(r'stroke="#([0-9a-f]{6})"', svg.read_text())}
 
 
 def png_size(png):
@@ -108,12 +102,13 @@ def test_files_after_an_unreadable_one_are_processed(tmp_path, script, output):
     assert (tmp_path / output).is_file(), result.stdout + result.stderr
 
 
-def test_png_taller_than_10000_pixels(tmp_path):
+# At -w400, tall.vhd is about 9050 pixels tall.
+def test_png_up_to_10000_pixels_tall(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "-ftpng", "-w400", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     width, height = png_size(tmp_path / "tall.png")
-    assert width == 600 and height > 10000
+    assert width == 400 and 9000 < height <= 10000
 
 
 def test_png_has_the_requested_width(tmp_path):
@@ -130,15 +125,42 @@ def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
     assert png_size(tmp_path / (name + ".png")) == (3, 1)
 
 
-# At -w3000, tall.vhd would be more than 32767 pixels tall.
+# At -w600, tall.vhd would be about 13600 pixels tall.
 def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpng", "-w3000", "tall.vhd", str(DEMO), cwd=tmp_path)
+    result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "tall.png would be" in result.stdout
+    assert re.search(r"tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w", result.stdout)
     assert "Traceback" not in result.stderr
     assert not (tmp_path / "tall.png").exists()
     assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
+
+
+# At -w9476, this entity is 10001 pixels tall: see test_png_height_is_computed_in_32_bit_floats.
+def test_png_of_10001_pixels_is_refused(tmp_path):
+    ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(18))
+    (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
+    result = run("pyV2S.py", "-ftpng", "-w9476", "limit.vhd", cwd=tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "limit.png would be 10001 pixels tall, more than 10000" in result.stdout
+    assert not (tmp_path / "limit.png").exists()
+
+
+# Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
+def test_names_are_drawn_as_text(tmp_path):
+    ports = "    #x : in std_logic;\n    a*b_ : in std_logic;\n    $c : out std_logic;\n    @d : out std_logic\n"
+    (tmp_path / "odd.vhd").write_text("entity odd is\n  port (\n%s  );\nend odd;\n" % ports)
+    result = run("pyV2S.py", "odd.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "odd.pdf").is_file(), result.stdout + result.stderr
+
+
+# The PDF embeds the Jura shipped with pyVhdl2Sch, whatever the fonts of the system.
+def test_pdf_embeds_jura(tmp_path):
+    result = run("pyV2S.py", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    pdf = (tmp_path / "InputGate.pdf").read_bytes()
+    assert b"+Jura-Medium" in pdf and b"+Jura-Bold" in pdf
 
 
 # The page of tall.vhd, written as a PNG, is longer than its PDF.
