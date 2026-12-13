@@ -12,14 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         # macos-26 and macos-15 run on Apple Silicon. "3.x" is the latest Python.
-        os: [ubuntu-26.04, ubuntu-24.04, macos-26, macos-15]
+        os: [ubuntu-26.04, macos-26, macos-15]
         python: ["3.x"]
-        # The older Pythons that pyproject.toml accepts, on one system.
+        # Python 3.11 to 3.15 by name, on one system: when "3.x" moves to 3.16, 3.15 is still tested.
         include:
           - {os: ubuntu-24.04, python: "3.11"}
           - {os: ubuntu-24.04, python: "3.12"}
           - {os: ubuntu-24.04, python: "3.13"}
           - {os: ubuntu-24.04, python: "3.14"}
+          - {os: ubuntu-24.04, python: "3.15"}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
