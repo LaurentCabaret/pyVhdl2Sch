@@ -14,8 +14,8 @@ def test_ports_are_written_as_declared(tmp_path):
                     "    d : inout std_logic_vector(0 to 7);\n"
                     "    q : out std_logic\n"
                     "  );\nend e;\n")
-    entity = Vhdl_reader(str(path), Options()).entity
-    text = tbGenerator.TestBenchGenerator(str(tmp_path / "tb_e.vhd"), entity).text
+    reader = Vhdl_reader(str(path), Options())
+    text = tbGenerator.TestBenchGenerator(str(tmp_path / "tb_e.vhd"), reader.entity, reader.encoding).text
     assert ("PORT (\n"
             "    a : IN STD_LOGIC_VECTOR(7 downto 0);\n"
             "    b : IN BIT_VECTOR(3 downto 0);\n"
@@ -24,3 +24,22 @@ def test_ports_are_written_as_declared(tmp_path):
             "    d : INOUT STD_LOGIC_VECTOR(0 to 7);\n"
             "    q : OUT STD_LOGIC\n"
             ");\n") in text
+
+
+# GHDL reads ISO 8859-1, and refuses an "é" written in UTF-8 in an identifier.
+def test_written_in_the_encoding_of_the_file(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_bytes("entity entité is\n  port (données : in std_logic);\nend;\n".encode("latin-1"))
+    reader = Vhdl_reader(str(path), Options())
+    tbGenerator.TestBenchGenerator(str(tmp_path / "tb.vhd"), reader.entity, reader.encoding)
+    text = (tmp_path / "tb.vhd").read_bytes()
+    assert "COMPONENT entité\nPORT (\n    données : IN STD_LOGIC\n".encode("latin-1") in text
+
+
+def test_type_with_a_letter_without_capital(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_bytes("entity e is\n  port (a : in t_ÿ; b : in t_ß);\nend;\n".encode("latin-1"))
+    reader = Vhdl_reader(str(path), Options())
+    tbGenerator.TestBenchGenerator(str(tmp_path / "tb.vhd"), reader.entity, reader.encoding)
+    text = (tmp_path / "tb.vhd").read_bytes()
+    assert "    a : IN T_ÿ;\n    b : IN T_ß\n".encode("latin-1") in text

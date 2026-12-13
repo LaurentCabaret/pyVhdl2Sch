@@ -32,7 +32,7 @@ def main():
         options.filename = "%s." % reader.entity.name + "%s" % options.format
 
         testbench = TestBenchGenerator(
-            "tb_%s" % reader.entity.name + ".vhd", reader.entity)
+            "tb_%s" % reader.entity.name + ".vhd", reader.entity, reader.encoding)
 
         print(("The testbench was generated and named : tb_%s." % reader.entity.name + "vhd"))
 

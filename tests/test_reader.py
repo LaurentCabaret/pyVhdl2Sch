@@ -112,6 +112,19 @@ def test_extended_identifier_as_entity_name(tmp_path):
     assert Vhdl_reader(str(path), Options()).entity.name == "\\top level\\"
 
 
+# A file in ISO 8859-1, the character set of the VHDL standard, or in UTF-8.
+@pytest.mark.parametrize("encoding", ["latin-1", "utf-8"])
+@pytest.mark.parametrize("text, name", [
+    ("-- Entrée\nentity e is\n  port (a : in std_logic);\nend;\n", "e"),
+    ("entity entité is\n  port (a : in std_logic);\nend;\n", "entité"),
+], ids=["comment", "identifier"])
+def test_encoding(tmp_path, text, name, encoding):
+    path = tmp_path / "e.vhd"
+    path.write_bytes(text.encode(encoding))
+    reader = Vhdl_reader(str(path), Options())
+    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
+
+
 # As in C9.vhd.
 def test_resolution_function_before_the_type(tmp_path):
     ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")

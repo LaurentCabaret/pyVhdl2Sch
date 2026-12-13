@@ -30,10 +30,8 @@ class Vhdl_reader:
         self.long_file_name = filename
         self.extract_file_name(self.long_file_name)
 
-        self.file = None
         self.entity = None
 
-        self.open_file()
         self.entity = Entity()
         self.parse_vhdl_file()
         self.parse_entity_part()
@@ -42,14 +40,13 @@ class Vhdl_reader:
 
         if options.verbose is True:
             self.verbose()
-        self.close_file()
 
     def extract_file_name(self, long_file_name):
         self.filename = long_file_name.split("/")[-1]
 
     def parse_vhdl_file(self):
         vhdl_part = ""
-        for raw_line in self.hide_literals(self.file.read()).split("\n"):
+        for raw_line in self.hide_literals(self.read_file()).split("\n"):
             # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
             # put all the file on one line
@@ -220,10 +217,16 @@ class Vhdl_reader:
 
         pass
 
-    def open_file(self):
-        self.file = open(self.long_file_name, "r")
-        pass
-
-    def close_file(self):
-        self.file.close()
-        pass
+    def read_file(self):
+        """
+        The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
+        self.encoding, in which the test bench is written.
+        """
+        self.encoding = "utf-8"
+        try:
+            with open(self.long_file_name, encoding=self.encoding) as file:
+                return file.read()
+        except UnicodeDecodeError:
+            self.encoding = "latin-1"
+            with open(self.long_file_name, encoding=self.encoding) as file:
+                return file.read()
