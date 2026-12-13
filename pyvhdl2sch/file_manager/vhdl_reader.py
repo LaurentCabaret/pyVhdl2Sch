@@ -114,6 +114,9 @@ class Vhdl_reader:
 
                 if len(clean_words) == 0:
                     continue
+                # VHDL-2019 allows a ";" after the last port, which leaves the ")" of the clause alone.
+                if clean_words == [")"]:
+                    break
                 if clean_words[0].lower() == "signal":
                     raw_line = self.remove_signal_from_text(raw_line)
                 names, colon, declaration = raw_line.partition(":")

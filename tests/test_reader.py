@@ -91,6 +91,22 @@ def test_first_port_of_a_type_of_the_project(tmp_path):
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
 
 
+# VHDL-2019 allows a ";" after the last port.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in std_logic;\nq : out std_logic;", [("a", "in", 1), ("q", "out", 1)]),
+    ("q : out std_logic_vector(7 downto 0); -- last", [("q", "out", 8)]),
+], ids=["bit", "vector and comment"])
+def test_semicolon_after_the_last_port(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+def test_semicolon_after_the_last_port_on_one_line(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is port (a : in std_logic;); end;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
+
+
 # A string, a character or an extended identifier can hold ";", "--" or spaces.
 @pytest.mark.parametrize("ports, expected", [
     ('s : in string(1 to 3) := "a;b"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
