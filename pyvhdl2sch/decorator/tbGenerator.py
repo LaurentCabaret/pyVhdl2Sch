@@ -105,33 +105,17 @@ class TestBenchGenerator:
         file.close()
 
     def wire_to_text(self, da_wire, last_one):
-        if da_wire.nb_wires == 1:
-            text = "    " + da_wire.name + " : " + \
-                da_wire.dir.upper() + " " + da_wire.written_term
-        else:
-            if da_wire.to is True:
-                text = "    " + da_wire.name + " : " + da_wire.dir.upper() + " " +\
-                    da_wire.written_term + "(%s" % da_wire.stop + " to " +\
-                    "%s)" % da_wire.start
-            else:
-                text = "    " + da_wire.name + " : " + da_wire.dir.upper() + " " +\
-                    da_wire.written_term + "(%s" % da_wire.start + " downto " +\
-                    "%s)" % da_wire.stop
+        text = "    " + da_wire.name + " : " + da_wire.dir.upper() + " " + self.subtype(da_wire)
         if last_one:
             return text + ";"
         else:
             return text
 
     def wire_to_signal(self, da_wire):
-        if da_wire.nb_wires == 1:
-            text = "    signal " + da_wire.name + " : " + da_wire.written_term
-        else:
-            if da_wire.to is True:
-                text = "    signal " + da_wire.name + " : " +\
-                    da_wire.written_term + "(%s" % da_wire.stop + " to " +\
-                    "%s)" % da_wire.start
-            else:
-                text = "    signal " + da_wire.name + " : " +\
-                    da_wire.written_term + "(%s" % da_wire.start + " downto " +\
-                    "%s)" % da_wire.stop
-        return text + ";"
+        return "    signal " + da_wire.name + " : " + self.subtype(da_wire) + ";"
+
+    def subtype(self, da_wire):
+        """The type of a port in capitals, and its constraint as declared."""
+        if da_wire.constraint is None:
+            return da_wire.type_mark.upper()
+        return "%s(%s)" % (da_wire.type_mark.upper(), " ".join(da_wire.constraint))

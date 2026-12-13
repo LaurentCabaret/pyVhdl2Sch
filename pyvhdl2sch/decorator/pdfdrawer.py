@@ -4,6 +4,7 @@
 import json
 import math
 import os
+import re
 import struct
 
 import typst
@@ -30,6 +31,67 @@ def png_height(width_pt, height_pt, width_px):
     """Height in pixels of the PNG Typst draws: it computes in f32, rounds half away from zero, and draws at least 1 pixel."""
     pixels_per_pt = f32(f32(png_ppi(width_pt, width_px)) / 72)
     return max(1, math.floor(f32(pixels_per_pt * f32(height_pt)) + 0.5))
+
+
+# The width of a port, by its type.
+ONE_WIRE = ("std_logic", "std_ulogic")
+INTEGERS = ("integer", "natural", "positive")
+VECTORS = ("std_logic_vector", "unsigned", "signed")
+
+
+def width(wire):
+    """Number of wires of a port: 1 for a std_logic, 32 for an integer, and for a vector, the width of its range
+    "a downto b" or "a to b", as text when a bound has names. "????" for a vector without such a range, and the
+    name of the type for any other type, both with a message."""
+    type_mark = wire.type_mark.lower()
+    if type_mark in ONE_WIRE:
+        return 1
+    if type_mark in INTEGERS:
+        return 32
+    if type_mark in VECTORS:
+        bounds = wire.constraint or []
+        if len(bounds) == 3 and bounds[1].lower() == "downto":
+            return range_width(bounds[0], bounds[2])
+        if len(bounds) == 3 and bounds[1].lower() == "to":
+            return range_width(bounds[2], bounds[0])
+        print("!!!!!! Your entity is not well formated. Please check it !!!!!")
+        print("guilty sentence: %s : %s" % (wire.name, wire.subtype()))
+        return "????"
+    print(type_mark)
+    print("Warning - a special port type is used or your entity is not well formated.")
+    print("by default I used your type name as a wire name")
+    print("Here is the official supported type list :")
+    for key in sorted(ONE_WIRE + INTEGERS + VECTORS):
+        print(("- " + key))
+    return type_mark
+
+
+def range_width(up, low):
+    """up - low + 1: a number when both bounds are, else text, for bounds that add and subtract integers and
+    other terms, as N/2+M-1."""
+    try:
+        return int(up) - int(low) + 1
+    except ValueError:
+        pass
+    coefficients = {}
+    for sign, bound in ((1, up), (-1, low), (1, "1")):
+        for minus, term in re.findall(r"(-?)([^+-]+)", bound):
+            value = -sign if minus else sign
+            if term.isdigit():
+                term, value = "", value * int(term)
+            coefficients[term] = coefficients.get(term, 0) + value
+    width = ""
+    for term, value in coefficients.items():
+        if term:
+            width += (("-" if value < 0 else "+") + term) * abs(value)
+        elif value:
+            width += "%+d" % value
+    return width.lstrip("+")
+
+
+def is_clock(wire):
+    """A port is drawn as a clock when "clk" is in its name, its type or its constraint."""
+    return "clk" in " ".join([wire.name, wire.type_mark] + (wire.constraint or [])).lower()
 
 
 class PdfDrawer:
@@ -69,8 +131,9 @@ class PdfDrawer:
         return color.hex_l + "%02x" % round(alpha * 255)
 
     def wire(self, wire):
+        nb_wires = width(wire)
         return {
             "name": wire.name,
-            "label": None if wire.nb_wires == 1 else "%s" % wire.nb_wires,
-            "clk": wire.type == "clk",
+            "label": None if nb_wires == 1 else "%s" % nb_wires,
+            "clk": is_clock(wire),
         }

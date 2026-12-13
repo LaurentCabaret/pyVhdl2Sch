@@ -1,15 +1,16 @@
 import pytest
 
+from pyvhdl2sch.decorator import pdfdrawer
 from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from pyvhdl2sch.tools.options import Options
 
 
 def read_ports(tmp_path, ports):
-    """(name, dir, nb_wires) of each port of an entity whose port clause holds ports."""
+    """(name, dir, width) of each port of an entity whose port clause holds ports."""
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (\n%s\n  );\nend e;\n" % ports)
     entity = Vhdl_reader(str(path), Options()).entity
-    return [(wire.name, wire.dir, wire.nb_wires) for wire in entity.inputs + entity.outputs + entity.inouts]
+    return [(wire.name, wire.dir, pdfdrawer.width(wire)) for wire in entity.inputs + entity.outputs + entity.inouts]
 
 
 def test_entity_closed_by_end_alone(tmp_path):
@@ -78,14 +79,36 @@ def test_width_of_a_symbolic_range(tmp_path, bounds, width):
     assert ports == [("a", "in", width)]
 
 
-# b comes second: a first port refused ends on an AttributeError.
 @pytest.mark.parametrize("bounds", ["(N-1) downto 0", "2 * N - 1 downto 0"])
 def test_unsupported_range_is_reported(tmp_path, bounds):
-    ports = read_ports(tmp_path, "a : in std_logic; b : in std_logic_vector(%s)" % bounds)
-    assert ports == [("a", "in", 1), ("b", "in", "????")]
+    ports = read_ports(tmp_path, "b : in std_logic_vector(%s); a : in std_logic" % bounds)
+    assert ports == [("b", "in", "????"), ("a", "in", 1)]
+
+
+def test_first_port_of_a_type_of_the_project(tmp_path):
+    ports = read_ports(tmp_path, "r : in t_rec; q : out std_logic")
+    assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
 
 
 # As in C9.vhd.
 def test_resolution_function_before_the_type(tmp_path):
     ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")
     assert ports == [("p", "out", 1), ("v", "out", 4)]
+
+
+# "clk" in the name, the type or the constraint marks a clock; not in the default value.
+def test_clock_mark(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (clk : in std_logic; s : in t_clk_sel; v : in std_logic_vector(clk_w-1 downto 0);\n"
+                    "        d : in std_logic := clk_x; q : out std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    marks = [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs + entity.outputs]
+    assert marks == [("clk", True), ("s", True), ("v", True), ("d", False), ("q", False)]
+
+
+# The reader glues a sign to a parenthesis, as in ")-1": the constraint still ends at its own ")".
+def test_constraint_with_a_function_call(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic_vector(log2ceil(N)-1 downto 0); q : out std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [wire.subtype() for wire in entity.inputs] == ["std_logic_vector(log2ceil ( N )-1 downto 0)"]
