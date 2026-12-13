@@ -14,7 +14,7 @@ On Debian or Ubuntu:
     cd pyVhdl2Sch
     sh reqs/linux.sh
 
-`reqs/linux.sh` installs cairocffi, colour, the Jura font used by the schematics, and PyQt5 for the GUI.
+`reqs/linux.sh` installs cairocffi, colour and the Jura font used by the schematics.
 
 To use pyV2S and pyV2TB from any folder, install them with pipx (`sudo apt install pipx`):
 
@@ -61,12 +61,6 @@ Test bench
 pyV2TB writes a test bench for the entity of each file, named `tb_myEntity.vhd`, in the current folder:
 
     ./pyV2TB.py myVhdlfile.vhd
-
-GUI
----
-The GUI takes VHDL code, pasted or loaded from a file, and shows its test bench and its schematic. It also writes them in the current folder. pipx does not install it. From the root of the repository:
-
-    make gui
 
 Tests
 =====
