@@ -91,6 +91,24 @@ def test_first_port_of_a_type_of_the_project(tmp_path):
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
 
 
+# The other IEEE types, and a type written with its package.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in bit; b : in boolean", [("a", "in", 1), ("b", "in", 1)]),
+    ("a : in std_ulogic_vector(7 downto 0); b : in bit_vector(0 to 3)", [("a", "in", 8), ("b", "in", 4)]),
+    ("a : in u_unsigned(5 downto 0); b : in u_signed(5 downto 0)", [("a", "in", 6), ("b", "in", 6)]),
+    ("a : in x01; b : in ux01z; c : in unresolved_unsigned(7 downto 0); d : in u_sfixed(3 downto -4); "
+     "e : in boolean_vector(3 downto 0)",
+     [("a", "in", 1), ("b", "in", 1), ("c", "in", 8), ("d", "in", 8), ("e", "in", 4)]),
+    ("a : in sfixed(7 downto -8); b : in ufixed(-1 downto -8); c : in sfixed(N-1 downto -M)",
+     [("a", "in", 16), ("b", "in", 8), ("c", "in", "N+M")]),
+    ("a : in UFIXED(-8 TO -1)", [("a", "in", 8)]),
+    ("a : in ieee.std_logic_1164.std_logic; b : in ieee.numeric_std.unsigned(3 downto 0)",
+     [("a", "in", 1), ("b", "in", 4)]),
+], ids=["bit and boolean", "vectors", "numeric_std of 2008", "other names", "fixed point", "upper case", "package"])
+def test_ieee_types(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
 # VHDL-2019 allows a ";" after the last port.
 @pytest.mark.parametrize("ports, expected", [
     ("a : in std_logic;\nq : out std_logic;", [("a", "in", 1), ("q", "out", 1)]),

@@ -12,6 +12,7 @@ def test_ports_are_written_as_declared(tmp_path):
                     "    n : in integer;\n"
                     "    z : in std_logic_vector(3 downto 3);\n"
                     "    d : inout std_logic_vector(0 to 7);\n"
+                    "    f : in ufixed(-1 downto -8);\n"
                     "    q : out std_logic\n"
                     "  );\nend e;\n")
     reader = Vhdl_reader(str(path), Options())
@@ -21,6 +22,7 @@ def test_ports_are_written_as_declared(tmp_path):
             "    b : IN BIT_VECTOR(3 downto 0);\n"
             "    n : IN INTEGER;\n"
             "    z : IN STD_LOGIC_VECTOR(3 downto 3);\n"
+            "    f : IN UFIXED(-1 downto -8);\n"
             "    d : INOUT STD_LOGIC_VECTOR(0 to 7);\n"
             "    q : OUT STD_LOGIC\n"
             ");\n") in text

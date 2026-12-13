@@ -34,9 +34,11 @@ def png_height(width_pt, height_pt, width_px):
 
 
 # The width of a port, by its type.
-ONE_WIRE = ("std_logic", "std_ulogic")
+ONE_WIRE = ("std_logic", "std_ulogic", "x01", "x01z", "ux01", "ux01z", "bit", "boolean")
 INTEGERS = ("integer", "natural", "positive")
-VECTORS = ("std_logic_vector", "unsigned", "signed")
+VECTORS = ("std_logic_vector", "std_ulogic_vector", "bit_vector", "boolean_vector",
+           "unsigned", "signed", "u_unsigned", "u_signed", "unresolved_unsigned", "unresolved_signed",
+           "ufixed", "sfixed", "u_ufixed", "u_sfixed", "unresolved_ufixed", "unresolved_sfixed")
 
 
 def width(wire):
@@ -44,11 +46,13 @@ def width(wire):
     "a downto b" or "a to b", as text when a bound has names. "????" for a vector without such a range, and the
     name of the type for any other type, both with a message."""
     type_mark = wire.type_mark.lower()
-    if type_mark in ONE_WIRE:
+    # A type can be written with its package, as ieee.std_logic_1164.std_logic.
+    name = type_mark.rsplit(".", 1)[-1]
+    if name in ONE_WIRE:
         return 1
-    if type_mark in INTEGERS:
+    if name in INTEGERS:
         return 32
-    if type_mark in VECTORS:
+    if name in VECTORS:
         bounds = wire.constraint or []
         if len(bounds) == 3 and bounds[1].lower() == "downto":
             return range_width(bounds[0], bounds[2])
