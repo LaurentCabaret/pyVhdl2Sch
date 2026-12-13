@@ -159,6 +159,23 @@ def test_encoding(tmp_path, text, name, encoding):
     assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
 
 
+# VHDL-2008 can write a resolution between parentheses before the type, as in T11.vhd. t_arr is an array of
+# std_ulogic_vector(7 downto 0).
+@pytest.mark.parametrize("port, subtype", [
+    ("a : in (resolved) std_ulogic_vector(7 downto 0)", "std_ulogic_vector(7 downto 0)"),
+    ("b : in ((resolved)) t_arr(0 to 3)", "t_arr(0 to 3)"),
+], ids=["vector", "array of vectors"])
+def test_resolution_between_parentheses(tmp_path, port, subtype):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (%s);\nend;\n" % port)
+    assert [wire.subtype() for wire in Vhdl_reader(str(path), Options()).entity.inputs] == [subtype]
+
+
+# A resolution with no type after it is not valid VHDL: the port and the next ones are still read.
+def test_resolution_without_a_type(tmp_path):
+    assert [port[0] for port in read_ports(tmp_path, "a : in (resolved); q : out std_logic")] == ["a", "q"]
+
+
 # As in C9.vhd.
 def test_resolution_function_before_the_type(tmp_path):
     ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")

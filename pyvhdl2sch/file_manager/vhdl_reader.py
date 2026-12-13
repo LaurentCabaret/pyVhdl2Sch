@@ -145,6 +145,10 @@ class Vhdl_reader:
         # A resolution function can come before the type, as in "p : out x_res std_logic".
         if len(vhdl_wire_words) > 4 and vhdl_wire_words[4].lower() in TYPES:
             del vhdl_wire_words[3]
+        # So can a resolution between parentheses, from VHDL-2008, as in "a : in (resolved) std_ulogic_vector".
+        resolution = self.constraint(vhdl_wire_words[3:])
+        if resolution is not None and len(vhdl_wire_words) > 5 + len(resolution):
+            del vhdl_wire_words[3:5 + len(resolution)]
         wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], self.constraint(vhdl_wire_words[4:]))
 
         mode = vhdl_wire_words[2].lower()
