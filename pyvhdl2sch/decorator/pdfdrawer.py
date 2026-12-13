@@ -179,11 +179,6 @@ class PdfDrawer:
             self.surface = cairo.PDFSurface(
                 filename, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
 
-        if options.format.lower() == "ps":
-            self.factor = 1
-            self.surface = cairo.PSSurface(
-                filename, self.width + self.line_length * 2 + bbox_w_margin * 2, self.height + bbox_h_margin * 2)
-
         if options.format.lower() == "png":
             self.factor = float(
                 options.width / (self.width + self.factor * self.line_length * 2 + self.factor * bbox_w_margin * 2))

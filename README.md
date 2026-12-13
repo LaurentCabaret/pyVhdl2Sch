@@ -1,6 +1,6 @@
 pyVhdl2Sch
 ==========
-pyVhdl2Sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG, PS or PNG file.
+pyVhdl2Sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
 
 pyVhdl2Sch is written in Python and draws with Cairo. It is a rewrite of Vhdl2Sch, which was based on Qt and LaTeX.
 
@@ -48,7 +48,6 @@ Options
     * `-ftpdf` : pdf (default)
     * `-ftpng` : png
     * `-ftsvg` : svg
-    * `-ftps` : ps
   * `-w<width>` : width of the png file, from 1 to 32767 pixels (default 500)
     * example `-w1000`
 

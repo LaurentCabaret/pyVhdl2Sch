@@ -141,10 +141,9 @@ def test_too_tall_png_is_reported(tmp_path):
     assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
 
 
-# The page of tall.vhd, written as a PNG, is longer than its PDF and its PS.
-@pytest.mark.parametrize("fmt", ["pdf", "ps"])
-def test_pdf_and_ps_end_with_eof(tmp_path, fmt):
+# The page of tall.vhd, written as a PNG, is longer than its PDF.
+def test_pdf_ends_with_eof(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ft" + fmt, "tall.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "-ftpdf", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / ("tall." + fmt)).read_bytes().rstrip().endswith(b"%%EOF")
+    assert (tmp_path / "tall.pdf").read_bytes().rstrip().endswith(b"%%EOF")
