@@ -7,12 +7,36 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      # A failure on one system does not cancel the others.
+      fail-fast: false
+      matrix:
+        # macos-26 and macos-15 run on Apple Silicon. "3.x" is the latest Python.
+        os: [ubuntu-26.04, macos-26, macos-15]
+        python: ["3.x"]
+        # Python 3.11 to 3.15 by name, on one system: when "3.x" moves to 3.16, 3.15 is still tested.
+        include:
+          - {os: ubuntu-24.04, python: "3.11"}
+          - {os: ubuntu-24.04, python: "3.12"}
+          - {os: ubuntu-24.04, python: "3.13"}
+          - {os: ubuntu-24.04, python: "3.14"}
+          - {os: ubuntu-24.04, python: "3.15"}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      # GitHub's Ubuntu runners answer yes to apt, so reqs/linux.sh runs without -y.
-      - run: |
-          sudo apt-get update
-          sh reqs/linux.sh
-          sudo apt-get install -y python3-pytest
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # Not editable: the last step runs pyV2S as pipx installs it, from the wheel.
+      - run: python3 -m pip install . pytest
       - run: make test
+      # Without a file, pyV2S draws the demo of the package; then the same file, as SVG and PNG.
+      # Without its Jura files, Typst would draw in another font, with no error: grep checks it.
+      - name: Draw with the installed pyV2S, away from the repository
+        run: |
+          cd "$RUNNER_TEMP"
+          pyV2S
+          grep -q -a +Jura-Medium InputGate.pdf
+          cp "$GITHUB_WORKSPACE/pyvhdl2sch/demo.vhd" .
+          pyV2S -ftsvg demo.vhd
+          pyV2S -ftpng demo.vhd

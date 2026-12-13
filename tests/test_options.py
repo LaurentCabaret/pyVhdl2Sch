@@ -68,17 +68,23 @@ def test_help_exits_with_0(capsys, args):
     ("-ft", "Missing value: -ft"),
     ("-w", "Missing value: -w"),
     ("-ftjpg", "Unknown format: -ftjpg"),
+    ("-ftps", "Unknown format: -ftps"),
     ("-wabc", "Invalid width: -wabc"),
     ("-w0", "Invalid width: -w0"),
     ("-w-5", "Invalid width: -w-5"),
     ("-w1.5", "Invalid width: -w1.5"),
-    ("-w32768", "Invalid width: -w32768"),
+    ("-w10001", "Invalid width: -w10001"),
 ])
 def test_invalid_value_is_a_usage_error(capsys, arg, message):
     with pytest.raises(SystemExit) as error:
         analyse(arg, "demo.vhd")
     assert error.value.code == 2
     assert message in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("arg, width", [("-w1", 1), ("-w10000", 10000)])
+def test_width_limits(arg, width):
+    assert analyse(arg, "demo.vhd").width == width
 
 
 def test_format_case_is_ignored():

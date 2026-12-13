@@ -1,31 +1,33 @@
 pyVhdl2Sch
 ==========
-pyVhdl2Sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG, PS or PNG file.
+pyVhdl2Sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
 
-pyVhdl2Sch is written in Python and draws with Cairo. It is a rewrite of Vhdl2Sch, which was based on Qt and LaTeX.
+pyVhdl2Sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`pyvhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of Vhdl2Sch, which was based on Qt and LaTeX.
 
 Install
 =======
-The CI tests pyVhdl2Sch on Ubuntu. Other systems, Windows and macOS among them, are not tested.
+The CI tests pyVhdl2Sch on Ubuntu 24.04 and 26.04, and on macOS 15 and 26 on Apple Silicon. Other systems, Windows and Intel Macs among them, are not tested.
 
-On Debian or Ubuntu:
+pyVhdl2Sch needs Python 3.11 or later. pip installs what it needs with it: Typst and colour.
+
+To use pyV2S and pyV2TB from any folder, install them with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
     git clone https://github.com/LaurentCabaret/pyVhdl2Sch.git
     cd pyVhdl2Sch
-    sh reqs/linux.sh
-
-`reqs/linux.sh` installs cairocffi, colour, the Jura font used by the schematics, and PyQt5 for the GUI.
-
-To use pyV2S and pyV2TB from any folder, install them with pipx (`sudo apt install pipx`):
-
     pipx install .
     pipx ensurepath
 
 Then open a new terminal.
 
+To work in the repository, use a virtual environment (on Debian or Ubuntu: `sudo apt install python3-venv`):
+
+    python3 -m venv .venv
+    . .venv/bin/activate
+    python3 -m pip install -e . pytest
+
 How to use
 ==========
-From the repository:
+From the repository, in the virtual environment:
 
     ./pyV2S.py myVhdlfile.vhd
 
@@ -48,8 +50,7 @@ Options
     * `-ftpdf` : pdf (default)
     * `-ftpng` : png
     * `-ftsvg` : svg
-    * `-ftps` : ps
-  * `-w<width>` : width of the png file, from 1 to 32767 pixels (default 500)
+  * `-w<width>` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
     * example `-w1000`
 
 Example:
@@ -62,14 +63,8 @@ pyV2TB writes a test bench for the entity of each file, named `tb_myEntity.vhd`,
 
     ./pyV2TB.py myVhdlfile.vhd
 
-GUI
----
-The GUI takes VHDL code, pasted or loaded from a file, and shows its test bench and its schematic. It also writes them in the current folder. pipx does not install it. From the root of the repository:
-
-    make gui
-
 Tests
 =====
-The tests need pytest (`sudo apt install python3-pytest`). From the root of the repository:
+In the virtual environment above, from the root of the repository:
 
     make test

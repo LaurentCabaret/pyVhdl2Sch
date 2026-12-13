@@ -12,8 +12,10 @@ def read_ports(tmp_path, ports):
     return [(wire.name, wire.dir, wire.nb_wires) for wire in entity.inputs + entity.outputs + entity.inouts]
 
 
-def test_text_instead_of_a_file():
-    entity = Vhdl_reader("", Options(), text="entity e is\n  port (a : in std_logic);\nend e;\n").entity
+def test_entity_closed_by_end_alone(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 

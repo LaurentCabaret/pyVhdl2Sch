@@ -4,6 +4,10 @@
 import os
 import sys
 
+# A PNG is at most 10000 pixels on each side: drawing one takes about
+# 8 bytes per pixel, so 800 MB at most.
+MAX_PNG_SIDE = 10000
+
 
 class Options:
 
@@ -51,13 +55,12 @@ class Options:
 
                     elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
-                        if self.format.lower() not in ("pdf", "svg", "ps", "png"):
+                        if self.format.lower() not in ("pdf", "svg", "png"):
                             self.usage_error("Unknown format: %s" % args[i])
 
                     elif args[i].startswith("-w"):
                         width = args[i].replace("-w", "")
-                        # cairo draws images up to 32767 pixels wide.
-                        if not width.isdecimal() or not 1 <= int(width) <= 32767:
+                        if not width.isdecimal() or not 1 <= int(width) <= MAX_PNG_SIDE:
                             self.usage_error("Invalid width: %s" % args[i])
                         self.width = int(width)
 
@@ -82,7 +85,7 @@ class Options:
         print("-fg : foreground color -- example '-fgred' or '-fg#123456'")
         print("-bg : background color -- example '-bgred' or '-bg#123456'")
         print("      !! important if -bg is not present background is transparent in png mode")
-        print("-ft : format mode, pdf, svg, ps, png -- example : '-ftpng'")
+        print("-ft : format mode, pdf, svg, png -- example : '-ftpng'")
         print(" -w : width of the image in pixels -- only usefull for png format")
         print("")
         print("example : ")
