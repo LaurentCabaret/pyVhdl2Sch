@@ -27,7 +27,8 @@ def test_entity_closed_by_end_alone(tmp_path):
     "architecture sim of tb is\nbegin\n  u : entity work.dut port map (r => r);\nend sim;\n",
     "entity other is\n  port (a : in std_logic);\nend other;\n",
 ], ids=["component", "instance", "next entity"])
-@pytest.mark.parametrize("entity", ["entity tb is\nend tb;\n", "entity tb is\nbegin\nend tb;\n"], ids=["end", "begin"])
+@pytest.mark.parametrize("entity", ["entity tb is\nend tb;\n", "entity tb is\nbegin\nend tb;\n",
+                                    "entity tb is /* test bench */ end tb;\n"], ids=["end", "begin", "comment"])
 def test_entity_without_ports(tmp_path, entity, rest):
     path = tmp_path / "tb.vhd"
     path.write_text(entity + "\n" + rest)
@@ -233,6 +234,23 @@ def test_semicolon_after_the_last_port_on_one_line(tmp_path):
 ], ids=["string", "doubled quote", "character", "qualified expression", "qualified by an extended identifier", "comment in a string", "extended identifier", "doubled backslash"])
 def test_literals(tmp_path, ports, expected):
     assert read_ports(tmp_path, ports) == expected
+
+
+# VHDL-2008 comments, which can span lines and hold ";", "--" or a quote, as in L1.vhd.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in std_logic;\n/* b : in std_logic; */\nq : out std_logic", [("a", "in", 1), ("q", "out", 1)]),
+    ("a : in std_logic; /* b : in std_logic;\n-- c : in std_logic; \" */ q : out std_logic", [("a", "in", 1), ("q", "out", 1)]),
+    ("q : out/**/std_logic_vector(7 downto 0)", [("q", "out", 8)]),
+], ids=["port", "lines", "between two words"])
+def test_block_comments(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+# As in L2.vhd.
+def test_block_comment_before_the_entity(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("/* This entity is the top of the design */\nentity e is\n  port (a : in std_logic);\nend;\n")
+    assert Vhdl_reader(str(path), Options()).entity.name == "e"
 
 
 def test_extended_identifier_as_entity_name(tmp_path):

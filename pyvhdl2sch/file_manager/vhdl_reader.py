@@ -10,7 +10,7 @@ from pyvhdl2sch.tools.options import Options
 
 # A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
 # The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0').
-LEXEMES = re.compile(r'--[^\n]*|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|(?<![\w)\]\\])\'.\'')
+LEXEMES = re.compile(r'--[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|(?<![\w)\]\\])\'.\'')
 
 
 class Vhdl_reader:
@@ -199,6 +199,9 @@ class Vhdl_reader:
         def hide(match):
             if match.group().startswith("--"):
                 return ""
+            # A comment between two words keeps them apart.
+            if match.group().startswith("/*"):
+                return " "
             self.literals.append(match.group())
             return "\0%d\0" % (len(self.literals) - 1)
         return LEXEMES.sub(hide, text)
