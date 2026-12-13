@@ -55,3 +55,6 @@ coverage.xml
 
 # Sphinx documentation
 docs/_build/
+
+# Virtual environment of the README
+.venv/

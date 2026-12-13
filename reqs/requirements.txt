@@ -5,7 +5,7 @@
 pip
 # install requirements from base.txt
 pylint
-cairocffi
-colour
+# pyVhdl2Sch and its dependencies, from pyproject.toml
+-e .
 
 
