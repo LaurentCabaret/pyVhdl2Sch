@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+import re
 from pyvhdl2sch.vhdl_objects.entity import Entity
 from pyvhdl2sch.vhdl_objects.wire import Wire
 from pyvhdl2sch.vhdl_objects.library import Library
@@ -9,6 +10,10 @@ from pyvhdl2sch.tools.options import Options
 
 # A resolution function is recognized before these types only.
 TYPES = ("integer", "natural", "positive", "std_logic", "std_ulogic", "std_logic_vector", "unsigned", "signed")
+
+# A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
+# The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0').
+LEXEMES = re.compile(r'--[^\n]*|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|(?<![\w)\]\\])\'.\'')
 
 
 class Vhdl_reader:
@@ -44,8 +49,8 @@ class Vhdl_reader:
 
     def parse_vhdl_file(self):
         vhdl_part = ""
-        for raw_line in self.file:
-            # remove comemnts and add spaces around some symbols
+        for raw_line in self.hide_literals(self.file.read()).split("\n"):
+            # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
             # put all the file on one line
             vhdl_part = vhdl_part + raw_line
@@ -71,7 +76,7 @@ class Vhdl_reader:
                         # ok we just found the start of the entity so locate
                         # entity name
                         locate_entity = clean_words.index("entity")
-                        self.entity.set_name(real_words[locate_entity + 1])
+                        self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
                         # and look for port definitions
                         self.state = "parse_entity"
                         # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
@@ -133,7 +138,7 @@ class Vhdl_reader:
         """
         Extract a port from a line of VHDL code: its name, mode, type and constraint, as written
         """
-        vhdl_wire_words = vhdl_wire_line.split()
+        vhdl_wire_words = [self.show_literals(word) for word in vhdl_wire_line.split()]
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
@@ -167,8 +172,26 @@ class Vhdl_reader:
                 return words[1:i]
         return None
 
+    def hide_literals(self, text):
+        """
+        text without its comments, and with its strings, characters and extended identifiers hidden in
+        self.literals: each one is replaced by its number in the list, between two NUL characters.
+        """
+        self.literals = []
+
+        def hide(match):
+            if match.group().startswith("--"):
+                return ""
+            self.literals.append(match.group())
+            return "\0%d\0" % (len(self.literals) - 1)
+        return LEXEMES.sub(hide, text)
+
+    def show_literals(self, word):
+        """word with the literals that hide_literals hid in it."""
+        return re.sub("\0([0-9]+)\0", lambda match: self.literals[int(match.group(1))], word)
+
     def clean_line(self, text):
-        clean_line = self.remove_comment(text)
+        clean_line = " ".join(text.split()) + " "
         clean_line = clean_line.replace(':', ' : ')
         clean_line = clean_line.replace('(', ' ( ')
         clean_line = clean_line.replace(')', ' ) ')
@@ -178,13 +201,6 @@ class Vhdl_reader:
         clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
-        return clean_line
-
-    def remove_comment(self, text):
-        words = text.split("--")[0].split()
-        clean_line = ""
-        for i in range(0, len(words)):
-            clean_line += words[i] + " "
         return clean_line
 
     def verbose(self):

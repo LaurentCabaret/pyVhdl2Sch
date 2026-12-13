@@ -36,8 +36,9 @@ def test_entity_without_ports(tmp_path, entity, rest):
 
 
 # An "end" in the generic clause does not end the entity.
-@pytest.mark.parametrize("generic", ['G : string := "at end of frame"', "G : integer := 1 /* end */"],
-                         ids=["string", "comment"])
+@pytest.mark.parametrize("generic", ['G : string := "at end of frame"', "G : integer := 1 /* end */",
+                                     'N : integer := 1; G : string := "at end of frame"'],
+                         ids=["string", "comment", "string in a second generic"])
 def test_end_in_the_generic_clause(tmp_path, generic):
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  generic (%s);\n  port (a : in std_logic);\nend e;\n" % generic)
@@ -88,6 +89,27 @@ def test_unsupported_range_is_reported(tmp_path, bounds):
 def test_first_port_of_a_type_of_the_project(tmp_path):
     ports = read_ports(tmp_path, "r : in t_rec; q : out std_logic")
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
+
+
+# A string, a character or an extended identifier can hold ";", "--" or spaces.
+@pytest.mark.parametrize("ports, expected", [
+    ('s : in string(1 to 3) := "a;b"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
+    ('s : in string(1 to 3) := "a"";"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
+    ("c : in character := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := character'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("s : in \\my t\\ := \\my t\\'(';'); q : out std_logic", [("s", "in", "\\my t\\"), ("q", "out", 1)]),
+    ('a : in std_logic_vector(1 downto 0) := "--";\nb : in std_logic', [("a", "in", 2), ("b", "in", 1)]),
+    ("\\data bus\\ : in std_logic_vector(7 downto 0)", [("\\data bus\\", "in", 8)]),
+    ("\\a\\\\b c\\ : in std_logic", [("\\a\\\\b c\\", "in", 1)]),
+], ids=["string", "doubled quote", "character", "qualified expression", "qualified by an extended identifier", "comment in a string", "extended identifier", "doubled backslash"])
+def test_literals(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+def test_extended_identifier_as_entity_name(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity \\top level\\ is\n  port (a : in std_logic);\nend;\n")
+    assert Vhdl_reader(str(path), Options()).entity.name == "\\top level\\"
 
 
 # As in C9.vhd.
