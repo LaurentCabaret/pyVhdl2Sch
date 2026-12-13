@@ -67,6 +67,42 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     assert ports == [("a", "in", 1), ("q", "out", 1)]
 
 
+# The integer literals of VHDL: based, with underscores, with an exponent, as in L10.vhd. The cases that
+# VHDL refuses, or that do not fit in 63 bits, are not read: the width falls back to text.
+@pytest.mark.parametrize("bounds, width", [
+    ("16#F# downto 0", 16),
+    ("1_023 downto 0", 1024),
+    ("0 to 2#111#", 8),
+    ("1E1 downto 1", 10),
+    ("N+16#F# downto 0", "N+16"),
+    ("16#F_F# downto 0", 256),
+    ("1_6#F# downto 0", 16),
+    ("1E0_1 downto 0", 11),
+    ("1E+1 downto 0", 11),
+    ("N+1E+1 downto 0", "N+11"),
+    ("N+2#1#E+2 downto 0", "N+5"),
+    # A literal that is a factor, as 1E+1 in 1E+1*2, stays text: folding it would leave the *2 alone.
+    ("1E+1*2 downto 0", "1E+1*2+1"),
+    ("N+1E+1/2 downto 0", "N+1E+1/2+1"),
+    ("2#3# downto 0", "2#3#+1"),
+    ("20#F# downto 0", "20#F#+1"),
+    ("0#10# downto 0", "0#10#+1"),
+    ("1E64 downto 0", "1E64+1"),
+    ("1E5000 downto 0", "1E5000+1"),
+    # The largest value GHDL accepts is read; the one after, which it refuses, is not.
+    ("16#7FFF_FFFF_FFFF_FFFF# downto 0", 2 ** 63),
+    ("16#8000_0000_0000_0000# downto 0", "16#8000_0000_0000_0000#+1"),
+    # An exponent above 64 is not computed, even when the mantissa is 0.
+    ("0E100 downto 0", "0E100+1"),
+    # Python refuses to convert more than 4300 digits: that refusal stays inside the fallback. The two cases
+    # are named, as pytest would otherwise repeat the whole literal in the name of the test.
+    pytest.param("1E" + "1" * 4301 + " downto 0", "1E" + "1" * 4301 + "+1", id="exponent of 4301 digits"),
+    pytest.param("2" + "0" * 4300 + "#1# downto 0", "2" + "0" * 4300 + "#1#+1", id="base of 4301 digits"),
+])
+def test_width_of_a_range_of_literals(tmp_path, bounds, width):
+    assert read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds) == [("a", "in", width)]
+
+
 @pytest.mark.parametrize("bounds, width", [
     ("N downto 0", "N+1"),
     ("7 downto N", "8-N"),

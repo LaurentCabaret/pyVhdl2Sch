@@ -84,19 +84,44 @@ def width(wire):
     return type_mark
 
 
+def integer(literal):
+    """The value of a VHDL integer literal, with its sign, as -8, 1_024, 16#FF# or 1E3; None for anything else,
+    and for a value that does not fit in 63 bits."""
+    match = re.fullmatch(r"([-+]?)(?:(\d+(?:_\d+)*)#([0-9a-f]+(?:_[0-9a-f]+)*)#|(\d+(?:_\d+)*))(?:e\+?(\d+(?:_\d+)*))?", literal.lower())
+    if not match:
+        return None
+    try:
+        base = int(match[2].replace("_", "")) if match[2] else 10
+        exponent = int((match[5] or "0").replace("_", ""))
+        # VHDL refuses a base outside 2 to 16; and computing a power above 64 would take a long time
+        # and much memory, for a width no real range has. None, before computing it.
+        if not 2 <= base <= 16 or exponent > 64:
+            return None
+        value = int((match[3] or match[4]).replace("_", ""), base) * base ** exponent
+    except ValueError:
+        # A digit too large for its base, as in 2#3#; or more than 4300 digits, which int() refuses.
+        return None
+    # GHDL refuses a literal beyond integer bounds, as 1E64 or 16#FFFFFFFFFFFFFFFF#.
+    if value >= 2 ** 63:
+        return None
+    return -value if match[1] == "-" else value
+
+
 def range_width(up, low):
     """up - low + 1: a number when both bounds are, else text, for bounds that add and subtract integers and
     other terms, as N/2+M-1."""
-    try:
-        return int(up) - int(low) + 1
-    except ValueError:
-        pass
+    upper, lower = integer(up), integer(low)
+    if upper is not None and lower is not None:
+        return upper - lower + 1
     coefficients = {}
     for sign, bound in ((1, up), (-1, low), (1, "1")):
-        for minus, term in re.findall(r"(-?)([^+-]+)", bound):
+        # A literal keeps its exponent and its "+", as in the 1E+1 of N+1E+1, but only when it is the whole
+        # term: in 1E+1*2 the 1E+1 is a factor, and folding it would leave the *2 without a number.
+        for minus, term in re.findall(r"(-?)(\d[\w#]*[eE]\+\d[\d_]*(?=[+-]|$)|[^+-]+)", bound):
             value = -sign if minus else sign
-            if term.isdigit():
-                term, value = "", value * int(term)
+            literal = integer(term)
+            if literal is not None:
+                term, value = "", value * literal
             coefficients[term] = coefficients.get(term, 0) + value
     width = ""
     for term, value in coefficients.items():
