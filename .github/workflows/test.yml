@@ -8,16 +8,24 @@ permissions:
 jobs:
   test:
     strategy:
-      # A failure on one system does not cancel the other.
+      # A failure on one system does not cancel the others.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macos-26 and macos-15 run on Apple Silicon. "3.x" is the latest Python.
+        os: [ubuntu-26.04, ubuntu-24.04, macos-26, macos-15]
+        python: ["3.x"]
+        # The older Pythons that pyproject.toml accepts, on one system.
+        include:
+          - {os: ubuntu-24.04, python: "3.11"}
+          - {os: ubuntu-24.04, python: "3.12"}
+          - {os: ubuntu-24.04, python: "3.13"}
+          - {os: ubuntu-24.04, python: "3.14"}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.x"
+          python-version: ${{ matrix.python }}
       # Not editable: the last step runs pyV2S as pipx installs it, from the wheel.
       - run: python3 -m pip install . pytest
       - run: make test
