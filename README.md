@@ -6,7 +6,7 @@ pyVhdl2Sch is written in Python and draws with [Typst](https://typst.app), in th
 
 Install
 =======
-The CI tests pyVhdl2Sch on Ubuntu. Other systems, Windows and macOS among them, are not tested.
+The CI tests pyVhdl2Sch on Ubuntu and macOS. Other systems, Windows among them, are not tested.
 
 pyVhdl2Sch needs Python 3.9 or later. pip installs what it needs with it: Typst and colour.
 
