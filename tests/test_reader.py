@@ -187,6 +187,19 @@ def test_first_port_of_a_type_of_the_project(tmp_path):
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
 
 
+# What follows the port clause in the entity is no port, as in E4.vhd and E5.vhd.
+@pytest.mark.parametrize("rest", [
+    "  constant DEPTH : integer := 4;\n  attribute keep : boolean;\n  attribute keep of q : signal is true;\n",
+    "begin\n  assert DEPTH > 0 report \"DEPTH must be positive\" severity failure;\n",
+], ids=["declarations", "statements"])
+def test_after_the_port_clause(tmp_path, rest):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; q : out std_logic_vector(7 downto 0));\n" + rest + "end e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    ports = [(wire.name, wire.dir, wire.subtype()) for wire in entity.inputs + entity.outputs + entity.inouts]
+    assert ports == [("a", "in", "std_logic"), ("q", "out", "std_logic_vector(7 downto 0)")]
+
+
 # The other IEEE types, and a type written with its package.
 @pytest.mark.parametrize("ports, expected", [
     ("a : in bit; b : in boolean", [("a", "in", 1), ("b", "in", 1)]),

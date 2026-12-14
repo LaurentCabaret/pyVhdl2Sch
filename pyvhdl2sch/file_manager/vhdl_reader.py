@@ -105,20 +105,27 @@ class Vhdl_reader:
                 if "port" in clean_words:
                     state = "parse_port"
                     raw_line = self.remove_port_from_text(raw_line)
+                    depth = 1
 
             if state == "parse_port":
                 clean_words = self.clean_line(raw_line).split()
+                # The clause ends at the ")" of "port (": a constant or an assertion after it is no port. This
+                # ")" can also come alone, after the ";" that VHDL-2019 allows after the last port.
+                for i, word in enumerate(clean_words):
+                    depth += word.count("(") - word.count(")")
+                    if depth == 0:
+                        clean_words, state = clean_words[:i], "after_port"
+                        break
+                raw_line = " ".join(clean_words)
 
-                if len(clean_words) == 0:
-                    continue
-                # VHDL-2019 allows a ";" after the last port, which leaves the ")" of the clause alone.
-                if clean_words == [")"]:
+                if len(clean_words) > 0:
+                    if clean_words[0].lower() == "signal":
+                        raw_line = self.remove_signal_from_text(raw_line)
+                    names, colon, declaration = raw_line.partition(":")
+                    for name in names.split(","):
+                        self.extract_wire(name + " " + colon + declaration)
+                if state == "after_port":
                     break
-                if clean_words[0].lower() == "signal":
-                    raw_line = self.remove_signal_from_text(raw_line)
-                names, colon, declaration = raw_line.partition(":")
-                for name in names.split(","):
-                    self.extract_wire(name + " " + colon + declaration)
 
         pass
 
@@ -151,10 +158,9 @@ class Vhdl_reader:
             del vhdl_wire_words[3:5 + len(elements)]
         after_type = vhdl_wire_words[4:]
         constraint = self.constraint(after_type)
-        # Without a constraint, the type is followed by ":=", cut as ": =", by "bus", by the ")" that closes the port
-        # clause or by nothing. Other words, as "range 7 downto 0" or a "(" never closed, are a range the reader
-        # does not read.
-        range_unread = constraint is None and len(after_type) > 0 and after_type[0].lower() not in (":", "bus", ")")
+        # Without a constraint, the type is followed by ":=", cut as ": =", by "bus" or by nothing. Other words, as
+        # "range 7 downto 0" or a "(" never closed, are a range the reader does not read.
+        range_unread = constraint is None and len(after_type) > 0 and after_type[0].lower() not in (":", "bus")
         wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread)
 
         mode = vhdl_wire_words[2].lower()
