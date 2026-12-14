@@ -43,8 +43,9 @@ VECTORS = ("std_logic_vector", "std_ulogic_vector", "bit_vector", "boolean_vecto
 
 def width(wire):
     """Number of wires of a port: 1 for a std_logic, 32 for an integer, and for a vector, the width of its range
-    "a downto b" or "a to b", as text when a bound has names. "????" for a vector without such a range, and the
-    name of the type for any other type, both with a message."""
+    "a downto b" or "a to b", as text when a bound has names. "????" for a vector with another range or a range
+    the reader does not read, and the name of the type for a vector without a range or any other type, all with a
+    message."""
     type_mark = wire.type_mark.lower()
     # A type can be written with its package, as ieee.std_logic_1164.std_logic.
     name = type_mark.rsplit(".", 1)[-1]
@@ -53,6 +54,10 @@ def width(wire):
     if name in INTEGERS:
         return 32
     if name in VECTORS:
+        # Its width is set where the entity is used.
+        if wire.constraint is None and not wire.range_unread:
+            print("Port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
+            return type_mark
         bounds = wire.constraint or []
         if len(bounds) == 3 and bounds[1].lower() == "downto":
             return range_width(bounds[0], bounds[2])

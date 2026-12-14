@@ -149,7 +149,13 @@ class Vhdl_reader:
         if elements is not None and len(vhdl_wire_words) > 5 + len(elements):
             resolution = "(%s)" % " ".join(elements)
             del vhdl_wire_words[3:5 + len(elements)]
-        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], self.constraint(vhdl_wire_words[4:]), resolution)
+        after_type = vhdl_wire_words[4:]
+        constraint = self.constraint(after_type)
+        # Without a constraint, the type is followed by ":=", cut as ": =", by "bus", by the ")" that closes the port
+        # clause or by nothing. Other words, as "range 7 downto 0" or a "(" never closed, are a range the reader
+        # does not read.
+        range_unread = constraint is None and len(after_type) > 0 and after_type[0].lower() not in (":", "bus", ")")
+        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread)
 
         mode = vhdl_wire_words[2].lower()
         if mode == "in":

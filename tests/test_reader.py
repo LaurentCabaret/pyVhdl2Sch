@@ -86,6 +86,32 @@ def test_unsupported_range_is_reported(tmp_path, bounds):
     assert ports == [("b", "in", "????"), ("a", "in", 1)]
 
 
+# A vector without a range, as in T6.vhd: its width is set where the entity is used.
+def test_vector_without_a_range(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in unsigned; q : out STD_LOGIC_VECTOR")
+    assert ports == [("a", "in", "unsigned"), ("q", "out", "std_logic_vector")]
+    assert capsys.readouterr().out.splitlines() == [
+        "Port a: unsigned has no range, so it is labelled unsigned",
+        "Port q: STD_LOGIC_VECTOR has no range, so it is labelled std_logic_vector"]
+
+
+# The same, with a default value or "bus" after the type, and with its package.
+@pytest.mark.parametrize("subtype, label", [
+    ('std_logic_vector := "0000"', "std_logic_vector"),
+    ("std_logic_vector bus", "std_logic_vector"),
+    ("IEEE.NUMERIC_STD.UNSIGNED", "ieee.numeric_std.unsigned"),
+])
+def test_vector_without_a_range_followed(tmp_path, subtype, label):
+    assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", label), ("q", "out", 1)]
+
+
+# A range the reader does not read is not the lack of a range: it is drawn as ????.
+@pytest.mark.parametrize("subtype", ["std_logic_vector(7 downto 0", "std_logic_vector 7 downto 0",
+                                     "std_logic_vector range 7 downto 0"])
+def test_range_not_read(tmp_path, subtype):
+    assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", "????"), ("q", "out", 1)]
+
+
 def test_first_port_of_a_type_of_the_project(tmp_path):
     ports = read_ports(tmp_path, "r : in t_rec; q : out std_logic")
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
