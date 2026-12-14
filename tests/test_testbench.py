@@ -43,3 +43,11 @@ def test_type_with_a_letter_without_capital(tmp_path):
     tbGenerator.TestBenchGenerator(str(tmp_path / "tb.vhd"), reader.entity, reader.encoding)
     text = (tmp_path / "tb.vhd").read_bytes()
     assert "    a : IN T_ÿ;\n    b : IN T_ß\n".encode("latin-1") in text
+
+
+def test_type_named_by_an_extended_identifier(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in \\my t\\; v : in \\my v\\(1 downto 0); s : in work.p.\\my t\\);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    text = tbGenerator.TestBenchGenerator(str(tmp_path / "tb.vhd"), reader.entity, reader.encoding).text
+    assert "    a : IN \\my t\\;\n    v : IN \\my v\\(1 downto 0);\n    s : IN work.p.\\my t\\\n" in text
