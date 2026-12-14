@@ -112,6 +112,25 @@ def test_range_not_read(tmp_path, subtype):
     assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", "????"), ("q", "out", 1)]
 
 
+# GHDL does not synthesise a port of these types: each is labelled with its type, with one line.
+def test_types_for_simulation(tmp_path, capsys):
+    ports = read_ports(tmp_path, "t : in time; r : in REAL; d : out std.standard.delay_length")
+    assert ports == [("t", "in", "time"), ("r", "in", "real"), ("d", "out", "std.standard.delay_length")]
+    assert capsys.readouterr().out.splitlines() == [
+        "Port t: time is not synthesisable, so it is drawn as a dashed line labelled time",
+        "Port r: REAL is not synthesisable, so it is drawn as a dashed line labelled real",
+        "Port d: std.standard.delay_length is not synthesisable, so it is drawn as a dashed line labelled "
+        "std.standard.delay_length"]
+
+
+# The template gets such a port labelled with its type, without the slash, dashed.
+def test_type_for_simulation_given_to_the_template(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (t : in time);\nend e;\n")
+    wire = Vhdl_reader(str(path), Options()).entity.inputs[0]
+    assert pdfdrawer.PdfDrawer.wire(wire) == {"name": "t", "label": "time", "bus": False, "dashed": True, "clk": False}
+
+
 def test_first_port_of_a_type_of_the_project(tmp_path):
     ports = read_ports(tmp_path, "r : in t_rec; q : out std_logic")
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]

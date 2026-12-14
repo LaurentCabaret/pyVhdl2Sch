@@ -39,13 +39,15 @@ INTEGERS = ("integer", "natural", "positive")
 VECTORS = ("std_logic_vector", "std_ulogic_vector", "bit_vector", "boolean_vector",
            "unsigned", "signed", "u_unsigned", "u_signed", "unresolved_unsigned", "unresolved_signed",
            "ufixed", "sfixed", "u_ufixed", "u_sfixed", "unresolved_ufixed", "unresolved_sfixed")
+# GHDL 6.1.0 does not synthesise a port of these types.
+SIMULATION = ("real", "time", "delay_length")
 
 
 def width(wire):
     """Number of wires of a port: 1 for a std_logic, 32 for an integer, and for a vector, the width of its range
     "a downto b" or "a to b", as text when a bound has names. "????" for a vector with another range or a range
-    the reader does not read, and the name of the type for a vector without a range or any other type, all with a
-    message."""
+    the reader does not read, and the name of the type for a vector without a range, a type of SIMULATION or any
+    other type, all with a message."""
     type_mark = wire.type_mark.lower()
     # A type can be written with its package, as ieee.std_logic_1164.std_logic.
     name = type_mark.rsplit(".", 1)[-1]
@@ -53,6 +55,10 @@ def width(wire):
         return 1
     if name in INTEGERS:
         return 32
+    if is_simulation(wire):
+        print("Port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
+              % (wire.name, wire.subtype(), type_mark))
+        return type_mark
     if name in VECTORS:
         # Its width is set where the entity is used.
         if wire.constraint is None and not wire.range_unread:
@@ -98,6 +104,11 @@ def range_width(up, low):
     return width.lstrip("+")
 
 
+def is_simulation(wire):
+    """A port of a type of SIMULATION is drawn as one dashed line, labelled with its type."""
+    return wire.type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
+
+
 def is_clock(wire):
     """A port is drawn as a clock when "clk" is in its name, its type or its constraint."""
     return "clk" in " ".join([wire.name, wire.type_mark] + (wire.constraint or [])).lower()
@@ -139,10 +150,14 @@ class PdfDrawer:
             color = Color(default)
         return color.hex_l + "%02x" % round(alpha * 255)
 
-    def wire(self, wire):
+    @staticmethod
+    def wire(wire):
         nb_wires = width(wire)
+        dashed = is_simulation(wire)
         return {
             "name": wire.name,
             "label": None if nb_wires == 1 else "%s" % nb_wires,
+            "bus": nb_wires != 1 and not dashed,
+            "dashed": dashed,
             "clk": is_clock(wire),
         }

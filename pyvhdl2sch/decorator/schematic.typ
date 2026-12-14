@@ -1,7 +1,8 @@
 // The schematic of one entity, drawn by Typst.
 // pdfdrawer.py passes the entity as JSON in sys.inputs.entity:
 //   name, fg, bg (hex colors), and inputs, inouts, outputs: lists of
-//   {name, label, clk}, where label is the bus width as text, or none for one wire.
+//   {name, label, bus, dashed, clk}, where label is the bus width or the type as text, or none for one wire;
+//   bus says to draw the bus slash, and dashed to draw the wire dashed.
 // Lengths are in points.
 
 #let e = json(bytes(sys.inputs.entity))
@@ -29,21 +30,24 @@
   place(dx: dx, dy: y - ascent, text(top-edge: "bounds", bottom-edge: "baseline", body))
 }
 
-#let wire-stroke = 1pt + fg
+#let wire-stroke = (paint: fg, thickness: 1pt)
 
 #let wire(w, rank, x, side, line-length) = {
   let y = rank-top-margin + rank * rank-separation
   if w.dir == "inout" { y += inout-margin }
   let toward = if side == left { -1 } else { 1 }
-  place(line(start: (x, y), end: (x + toward * line-length, y), stroke: wire-stroke))
+  let stroke = if w.dashed { wire-stroke + (dash: "dashed") } else { wire-stroke }
+  place(line(start: (x, y), end: (x + toward * line-length, y), stroke: stroke))
   if w.clk and side == left {
     place(curve(stroke: wire-stroke,
       curve.move((x, y - 5pt)), curve.line((x + 5pt, y)), curve.line((x, y + 5pt))))
   }
   if w.label != none {
     let middle = x + toward * line-length / 2
-    place(line(start: (middle + symbol-size / 2, y - symbol-size / 2),
-               end: (middle - symbol-size / 2, y + symbol-size / 2), stroke: wire-stroke))
+    if w.bus {
+      place(line(start: (middle + symbol-size / 2, y - symbol-size / 2),
+                 end: (middle - symbol-size / 2, y + symbol-size / 2), stroke: wire-stroke))
+    }
     let label = text(size: 8pt, w.label)
     context {
       let ink = measure(text(top-edge: "bounds", bottom-edge: "bounds", label)).height

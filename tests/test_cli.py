@@ -146,6 +146,19 @@ def test_png_of_10001_pixels_is_refused(tmp_path):
     assert not (tmp_path / "limit.png").exists()
 
 
+# A port of a type for simulation is one dashed line, without the bus slash: here, two dashed lines and the slash of d,
+# all in the -fg color.
+def test_types_for_simulation_are_dashed(tmp_path):
+    ports = "t : in time; d : in bit_vector(7 downto 0); r : out real"
+    (tmp_path / "sim.vhd").write_text("entity sim is\n  port (%s);\nend sim;\n" % ports)
+    result = run("pyV2S.py", "-ftsvg", "-fgred", "sim.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "sim.svg").read_text()
+    assert svg.count("stroke-dasharray") == 2
+    assert svg.count('d="M 0 0l -6 6"') == 1
+    assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
+
+
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
 def test_names_are_drawn_as_text(tmp_path):
     ports = "    #x : in std_logic;\n    a*b_ : in std_logic;\n    $c : out std_logic;\n    @d : out std_logic\n"
