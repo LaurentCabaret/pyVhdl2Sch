@@ -75,12 +75,7 @@ def width(wire):
             return range_width(bounds[2], bounds[0])
         print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
-    print(type_mark)
-    print("Warning - a special port type is used or your entity is not well formated.")
-    print("by default I used your type name as a wire name")
-    print("Here is the official supported type list :")
-    for key in sorted(ONE_WIRE + INTEGERS + VECTORS):
-        print(("- " + key))
+    print("Port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
     return type_mark
 
 

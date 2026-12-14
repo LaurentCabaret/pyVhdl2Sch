@@ -217,6 +217,11 @@ def test_after_the_port_clause(tmp_path, rest):
     assert ports == [("a", "in", "std_logic"), ("q", "out", "std_logic_vector(7 downto 0)")]
 
 
+def test_message_of_a_type_of_unknown_width(tmp_path, capsys):
+    assert read_ports(tmp_path, "d : in t_bytes(0 to 3)") == [("d", "in", "t_bytes")]
+    assert capsys.readouterr().out == "Port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
+
+
 # The other IEEE types, and a type written with its package.
 @pytest.mark.parametrize("ports, expected", [
     ("a : in bit; b : in boolean", [("a", "in", 1), ("b", "in", 1)]),
