@@ -9,6 +9,7 @@ class Entity:
         self.inputs = []
         self.outputs = []
         self.inouts = []
+        self.linkages = []
         self.is_generic = False
         pass
 
@@ -30,3 +31,7 @@ class Entity:
         wire.dir = "inout"
         self.inouts.append(wire)
         pass
+
+    def add_linkage(self, wire):
+        wire.dir = "linkage"
+        self.linkages.append(wire)

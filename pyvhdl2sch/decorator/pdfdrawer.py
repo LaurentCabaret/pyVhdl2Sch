@@ -154,6 +154,8 @@ class PdfDrawer:
             "inouts": [self.wire(w) for w in entity.inouts],
             "outputs": [self.wire(w) for w in entity.outputs],
         }
+        for wire in entity.linkages:
+            print("Port %s: its mode, linkage, is not drawn" % wire.name)
         # Only the fonts shipped with the package: the drawing is the same everywhere.
         compiler = typst.Compiler(TEMPLATE, font_paths=[FONTS], ignore_system_fonts=True,
                                   sys_inputs={"entity": json.dumps(data)})

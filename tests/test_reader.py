@@ -187,6 +187,13 @@ def test_first_port_of_a_type_of_the_project(tmp_path):
     assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
 
 
+def test_linkage_port(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; vref : linkage std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, wire.dir) for wire in entity.linkages] == [("vref", "linkage")]
+
+
 # What follows the port clause in the entity is no port, as in E4.vhd and E5.vhd.
 @pytest.mark.parametrize("rest", [
     "  constant DEPTH : integer := 4;\n  attribute keep : boolean;\n  attribute keep of q : signal is true;\n",

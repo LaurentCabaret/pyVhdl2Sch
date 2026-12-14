@@ -173,6 +173,9 @@ class Vhdl_reader:
         if mode == "inout":
             self.entity.add_inout(wire)
 
+        if mode == "linkage":
+            self.entity.add_linkage(wire)
+
     def is_name(self, word):
         """
         True when word is a name, as of a type or a function: it begins with a letter or is an extended identifier,

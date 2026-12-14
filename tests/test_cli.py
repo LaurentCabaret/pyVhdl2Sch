@@ -77,6 +77,18 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
     assert warning in result.stdout
 
 
+# Until the drawing of a linkage port is decided, each output says that it leaves the port out.
+@pytest.mark.parametrize("script, message", [
+    ("pyV2S.py", "Port vref: its mode, linkage, is not drawn\n"),
+    ("pyV2TB.py", "Port vref: its mode, linkage, is left out of the test bench\n"),
+])
+def test_linkage_port_is_reported(tmp_path, script, message):
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : linkage std_logic);\nend;\n")
+    result = run(script, "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.startswith(message)
+
+
 @pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
 def test_no_file_is_a_usage_error(tmp_path, script):
     result = run(script, "-v", cwd=tmp_path)
