@@ -47,6 +47,13 @@ def test_testbench_of_a_dashed_file_name(tmp_path):
     assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
 
 
+def test_testbench_is_deprecated(tmp_path):
+    result = run("pyV2TB.py", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stderr == "pyV2TB is deprecated and will be removed in version 0.3.0\n"
+    assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
+
+
 def test_demo_from_any_folder(tmp_path):
     result = run("pyV2S.py", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr

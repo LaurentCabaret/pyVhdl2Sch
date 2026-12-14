@@ -14,6 +14,7 @@ pyVhdl2Sch takes a .vhd file and return a testbench : tb_name_of_the_entity.vhd.
 
 
 def main():
+    print("pyV2TB is deprecated and will be removed in version 0.3.0", file=sys.stderr)
     options = Options()
     files = []
 

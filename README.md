@@ -59,6 +59,8 @@ Example:
 
 Test bench
 ----------
+pyV2TB is deprecated and will be removed in version 0.3.0.
+
 pyV2TB writes a test bench for the entity of each file, named `tb_myEntity.vhd`, in the current folder:
 
     ./pyV2TB.py myVhdlfile.vhd
