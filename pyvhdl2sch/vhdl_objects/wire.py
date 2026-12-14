@@ -1,12 +1,14 @@
 class Wire:
-    """A port as declared: its name, its type, and the words of its constraint, between parentheses after the
-    type (None without them). Entity sets its dir. The words are cut as the reader cuts them: a parenthesis is a
-    word, but "+" and "-" stay with their neighbours, as in "N-1" or ")-1"."""
+    """A port as declared: its name, its type, the words of its constraint, between parentheses after the type
+    (None without them), and its resolution, as "x_res" or "(resolved)" (None without one). Entity sets its dir.
+    The words are cut as the reader cuts them: a parenthesis is a word, but "+" and "-" stay with their
+    neighbours, as in "N-1" or ")-1"."""
 
-    def __init__(self, name, type_mark, constraint):
+    def __init__(self, name, type_mark, constraint, resolution):
         self.name = name
         self.type_mark = type_mark
         self.constraint = constraint
+        self.resolution = resolution
         pass
 
     def subtype(self):

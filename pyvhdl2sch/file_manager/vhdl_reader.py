@@ -133,21 +133,23 @@ class Vhdl_reader:
 
     def extract_wire(self, vhdl_wire_line):
         """
-        Extract a port from a line of VHDL code: its name, mode, type and constraint, as written
+        Extract a port from a line of VHDL code: its name, mode, resolution, type and constraint, as written
         """
         vhdl_wire_words = [self.show_literals(word) for word in vhdl_wire_line.split()]
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
+        resolution = None
         # A resolution function can come before the type, as in "p : out x_res std_logic": two names then follow
         # each other, since a type is followed only by "(", "range", "bus", ":=" or nothing.
         if len(vhdl_wire_words) > 4 and self.is_name(vhdl_wire_words[3]) and self.is_name(vhdl_wire_words[4]):
-            del vhdl_wire_words[3]
+            resolution = vhdl_wire_words.pop(3)
         # So can a resolution between parentheses, from VHDL-2008, as in "a : in (resolved) std_ulogic_vector".
-        resolution = self.constraint(vhdl_wire_words[3:])
-        if resolution is not None and len(vhdl_wire_words) > 5 + len(resolution):
-            del vhdl_wire_words[3:5 + len(resolution)]
-        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], self.constraint(vhdl_wire_words[4:]))
+        elements = self.constraint(vhdl_wire_words[3:])
+        if elements is not None and len(vhdl_wire_words) > 5 + len(elements):
+            resolution = "(%s)" % " ".join(elements)
+            del vhdl_wire_words[3:5 + len(elements)]
+        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], self.constraint(vhdl_wire_words[4:]), resolution)
 
         mode = vhdl_wire_words[2].lower()
         if mode == "in":

@@ -47,6 +47,20 @@ def test_type_with_a_letter_without_capital(tmp_path):
     assert "    a : IN T_ÿ;\n    b : IN T_ß\n".encode("latin-1") in text
 
 
+# The resolution, between parentheses or named, is written as declared, in the component and for the signal.
+def test_resolution_is_written(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in (resolved) std_ulogic_vector(0 to 1); b : inout ((resolved)) t_arr;\n"
+                    "    p : out x_res std_logic);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    text = tbGenerator.TestBenchGenerator(str(tmp_path / "tb.vhd"), reader.entity, reader.encoding).text
+    assert ("    a : IN (resolved) STD_ULOGIC_VECTOR(0 to 1);\n"
+            "    b : INOUT (( resolved )) T_ARR;\n"
+            "    p : OUT x_res STD_LOGIC\n") in text
+    assert "    signal a : (resolved) STD_ULOGIC_VECTOR(0 to 1);\n" in text
+    assert "    signal p : x_res STD_LOGIC;\n" in text
+
+
 def test_type_named_by_an_extended_identifier(tmp_path):
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (a : in \\my t\\; v : in \\my v\\(1 downto 0); s : in work.p.\\my t\\);\nend;\n")

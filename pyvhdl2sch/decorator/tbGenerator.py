@@ -119,11 +119,12 @@ class TestBenchGenerator:
         return "    signal " + da_wire.name + " : " + self.subtype(da_wire) + ";"
 
     def subtype(self, da_wire):
-        """The type of a port, in capitals unless it holds an extended identifier, and its constraint as declared."""
+        """The type of a port, in capitals unless it holds an extended identifier, and its resolution and its
+        constraint as declared."""
         type_mark = da_wire.type_mark
         # An extended identifier, as \my t\, names another type in capitals.
         if "\\" not in type_mark:
             type_mark = type_mark.translate(CAPITALS)
-        if da_wire.constraint is None:
-            return type_mark
-        return "%s(%s)" % (type_mark, " ".join(da_wire.constraint))
+        subtype = type_mark if da_wire.constraint is None else "%s(%s)" % (type_mark, " ".join(da_wire.constraint))
+        # The signal needs it to resolve an inout that the test bench drives too; the component copies the entity.
+        return subtype if da_wire.resolution is None else da_wire.resolution + " " + subtype
