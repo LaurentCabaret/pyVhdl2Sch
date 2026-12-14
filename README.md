@@ -50,6 +50,7 @@ Options
     * `-ftpdf` : pdf (default)
     * `-ftpng` : png
     * `-ftsvg` : svg
+    * `-ftjson` : json, the entity and its ports, without the drawing
   * `-w<width>` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
     * example `-w1000`
 

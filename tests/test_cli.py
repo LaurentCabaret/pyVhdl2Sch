@@ -1,3 +1,4 @@
+import json
 import re
 import shutil
 import struct
@@ -176,6 +177,23 @@ def test_types_for_simulation_are_dashed(tmp_path):
     assert svg.count("stroke-dasharray") == 2
     assert svg.count('d="M 0 0l -6 6"') == 1
     assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
+
+
+# Without the drawing, and with what the drawing leaves out: an unknown width, a linkage port.
+def test_json_of_the_ports(tmp_path):
+    ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
+             "b : inout bit_vector(0 to 7); vref : linkage std_logic")
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
+    result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "The JSON was generated and named : e.json\n"
+    assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {"entity": "e", "ports": [
+        {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "width": 1},
+        {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "width": "N"},
+        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
+        {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "width": None},
+        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "width": 1}]}
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.

@@ -4,6 +4,7 @@
 import sys
 
 from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from pyvhdl2sch.decorator.jsonwriter import write_json
 from pyvhdl2sch.decorator.pdfdrawer import PdfDrawer
 from pyvhdl2sch.tools.options import Options
 
@@ -30,6 +31,10 @@ def main():
             continue
 
         options.filename = "%s." % reader.entity.name + "%s" % options.format
+        if options.format.lower() == "json":
+            write_json(options.filename, reader.entity)
+            print("The JSON was generated and named : %s" % options.filename)
+            continue
         try:
             drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
                                options.format, reader.entity, options)
