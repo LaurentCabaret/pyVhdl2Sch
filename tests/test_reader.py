@@ -47,6 +47,16 @@ def test_end_in_the_generic_clause(tmp_path, generic):
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 
+# Only the first entity is read; a message names the others, as for F2.vhd. An instance is no entity.
+def test_other_entities_are_named(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity first is\n  port (a : in std_logic);\nend first;\n\n"
+                    "architecture rtl of first is\nbegin\n  u : entity work.second port map (b => a);\nend rtl;\n\n"
+                    "entity second is\n  port (b : in std_logic);\nend second;\n\nentity third is\nend third;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, capsys.readouterr().out) == ("first", "Only the first entity is read, first, not second, third\n")
+
+
 def test_keywords_in_any_case(tmp_path):
     ports = read_ports(tmp_path, "SIGNAL a : IN std_logic; b : Out std_logic; "
                                  "c : BUFFER std_logic; d : InOut std_logic")

@@ -30,8 +30,11 @@ class Vhdl_reader:
         self.entity = None
 
         self.entity = Entity()
+        self.other_entities = []
         self.parse_vhdl_file()
         self.parse_entity_part()
+        if self.other_entities:
+            print("Only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
 
 
 
@@ -94,6 +97,10 @@ class Vhdl_reader:
                         self.state = "after_entity"
                     else:
                         self.entity_part += raw_line + "\n"
+                elif self.state == "after_entity":
+                    for i in range(len(clean_words) - 2):
+                        if clean_words[i] == "entity" and clean_words[i + 2] == "is":
+                            self.other_entities.append(self.show_literals(real_words[i + 1]))
 
     def parse_entity_part(self):
         state = "start_parsing"
