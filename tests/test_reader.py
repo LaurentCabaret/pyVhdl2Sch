@@ -176,10 +176,16 @@ def test_resolution_without_a_type(tmp_path):
     assert [port[0] for port in read_ports(tmp_path, "a : in (resolved); q : out std_logic")] == ["a", "q"]
 
 
-# As in C9.vhd.
-def test_resolution_function_before_the_type(tmp_path):
-    ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")
-    assert ports == [("p", "out", 1), ("v", "out", 4)]
+# As in C9.vhd. "range" and "bus" follow a type, and are not one.
+@pytest.mark.parametrize("ports, expected", [
+    ("p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)", [("p", "out", 1), ("v", "out", 4)]),
+    ("p : out x_res bit; v : in x_res std_ulogic_vector(7 downto 0); r : in x_res t_rec",
+     [("v", "in", 8), ("r", "in", "t_rec"), ("p", "out", 1)]),
+    ("p : in \\my res\\ bit", [("p", "in", 1)]),
+    ("a : in natural range 0 to 7; b : in std_logic bus", [("a", "in", 32), ("b", "in", 1)]),
+], ids=["std_logic and std_logic_vector", "other types", "extended identifier", "range and bus"])
+def test_resolution_function_before_the_type(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
 
 
 # "clk" in the name, the type or the constraint marks a clock; not in the default value.

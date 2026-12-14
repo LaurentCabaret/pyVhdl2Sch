@@ -8,9 +8,6 @@ from pyvhdl2sch.vhdl_objects.wire import Wire
 from pyvhdl2sch.vhdl_objects.library import Library
 from pyvhdl2sch.tools.options import Options
 
-# A resolution function is recognized before these types only.
-TYPES = ("integer", "natural", "positive", "std_logic", "std_ulogic", "std_logic_vector", "unsigned", "signed")
-
 # A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
 # The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0').
 LEXEMES = re.compile(r'--[^\n]*|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|(?<![\w)\]\\])\'.\'')
@@ -142,8 +139,9 @@ class Vhdl_reader:
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
-        # A resolution function can come before the type, as in "p : out x_res std_logic".
-        if len(vhdl_wire_words) > 4 and vhdl_wire_words[4].lower() in TYPES:
+        # A resolution function can come before the type, as in "p : out x_res std_logic": two names then follow
+        # each other, since a type is followed only by "(", "range", "bus", ":=" or nothing.
+        if len(vhdl_wire_words) > 4 and self.is_name(vhdl_wire_words[3]) and self.is_name(vhdl_wire_words[4]):
             del vhdl_wire_words[3]
         # So can a resolution between parentheses, from VHDL-2008, as in "a : in (resolved) std_ulogic_vector".
         resolution = self.constraint(vhdl_wire_words[3:])
@@ -160,6 +158,13 @@ class Vhdl_reader:
 
         if mode == "inout":
             self.entity.add_inout(wire)
+
+    def is_name(self, word):
+        """
+        True when word is a name, as of a type or a function: it begins with a letter or is an extended identifier,
+        and is not "range" or "bus", which can follow a type.
+        """
+        return (word[:1].isalpha() or word[:1] == "\\") and word.lower() not in ("range", "bus")
 
     def constraint(self, words):
         """
