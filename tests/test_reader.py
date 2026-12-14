@@ -6,11 +6,11 @@ from pyvhdl2sch.tools.options import Options
 
 
 def read_ports(tmp_path, ports):
-    """(name, dir, width) of each port of an entity whose port clause holds ports."""
+    """(name, dir, label) of each port of an entity whose port clause holds ports, as the drawing labels it."""
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (\n%s\n  );\nend e;\n" % ports)
     entity = Vhdl_reader(str(path), Options()).entity
-    return [(wire.name, wire.dir, pdfdrawer.width(wire)) for wire in entity.inputs + entity.outputs + entity.inouts]
+    return [(wire.name, wire.dir, pdfdrawer.label(wire)) for wire in entity.inputs + entity.outputs + entity.inouts]
 
 
 def test_entity_closed_by_end_alone(tmp_path):
@@ -190,6 +190,16 @@ def test_type_for_simulation_given_to_the_template(tmp_path):
     path.write_text("entity e is\n  port (t : in time);\nend e;\n")
     wire = Vhdl_reader(str(path), Options()).entity.inputs[0]
     assert pdfdrawer.PdfDrawer.wire(wire) == {"name": "t", "label": "time", "bus": False, "dashed": True, "clk": False}
+
+
+# The width alone, without the drawing: None when it is not known, and no message.
+def test_width_of_a_port(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; n : in natural; v : in unsigned(N-1 downto 0);\n"
+                    "    c : in std_logic_vector(t'range); u : in unsigned; r : in t_rec; t : in time);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [wire.width() for wire in entity.inputs] == [1, 32, "N", None, None, None, None]
+    assert capsys.readouterr().out == ""
 
 
 def test_first_port_of_a_type_of_the_project(tmp_path):

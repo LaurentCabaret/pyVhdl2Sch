@@ -4,13 +4,13 @@
 import json
 import math
 import os
-import re
 import struct
 
 import typst
 from colour import Color
 
 from pyvhdl2sch.tools.options import MAX_PNG_SIDE
+from pyvhdl2sch.vhdl_objects.wire import VECTORS
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -33,33 +33,23 @@ def png_height(width_pt, height_pt, width_px):
     return max(1, math.floor(f32(pixels_per_pt * f32(height_pt)) + 0.5))
 
 
-# The width of a port, by its type.
-ONE_WIRE = ("std_logic", "std_ulogic", "x01", "x01z", "ux01", "ux01z", "bit", "boolean")
-INTEGERS = ("integer", "natural", "positive")
-VECTORS = ("std_logic_vector", "std_ulogic_vector", "bit_vector", "boolean_vector",
-           "unsigned", "signed", "u_unsigned", "u_signed", "unresolved_unsigned", "unresolved_signed",
-           "ufixed", "sfixed", "u_ufixed", "u_sfixed", "unresolved_ufixed", "unresolved_sfixed")
 # GHDL 6.1.0 does not synthesise a port of these types.
 SIMULATION = ("real", "time", "delay_length")
 
 
-def width(wire):
-    """Number of wires of a port: 1 for a std_logic, 32 for an integer, and for a vector, the width of its range
-    "a downto b" or "a to b", as text when a bound has names. "????" for a vector with another range or a range
-    the reader does not read, and the name of the type for a vector without a range, a type of SIMULATION or any
-    other type, all with a message."""
+def label(wire):
+    """The label of a port: its width as Wire.width gives it, 1 being one wire. When the width is not known:
+    "????" for a vector with another range or a range the reader does not read, and the name of the type for a
+    vector without a range, a type of SIMULATION or any other type, all with a message."""
+    width = wire.width()
+    if width is not None:
+        return width
     type_mark = wire.type_mark.lower()
-    # A type can be written with its package, as ieee.std_logic_1164.std_logic.
-    name = type_mark.rsplit(".", 1)[-1]
-    if name in ONE_WIRE:
-        return 1
-    if name in INTEGERS:
-        return 32
     if is_simulation(wire):
         print("Port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
               % (wire.name, wire.subtype(), type_mark))
         return type_mark
-    if name in VECTORS:
+    if type_mark.rsplit(".", 1)[-1] in VECTORS:
         # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
         if wire.range_unread:
             print("Port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
@@ -68,63 +58,10 @@ def width(wire):
         if wire.constraint is None:
             print("Port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
             return type_mark
-        bounds = wire.constraint
-        if len(bounds) == 3 and bounds[1].lower() == "downto":
-            return range_width(bounds[0], bounds[2])
-        if len(bounds) == 3 and bounds[1].lower() == "to":
-            return range_width(bounds[2], bounds[0])
         print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     print("Port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
     return type_mark
-
-
-def integer(literal):
-    """The value of a VHDL integer literal, with its sign, as -8, 1_024, 16#FF# or 1E3; None for anything else,
-    and for a value that does not fit in 63 bits."""
-    match = re.fullmatch(r"([-+]?)(?:(\d+(?:_\d+)*)#([0-9a-f]+(?:_[0-9a-f]+)*)#|(\d+(?:_\d+)*))(?:e\+?(\d+(?:_\d+)*))?", literal.lower())
-    if not match:
-        return None
-    try:
-        base = int(match[2].replace("_", "")) if match[2] else 10
-        exponent = int((match[5] or "0").replace("_", ""))
-        # VHDL refuses a base outside 2 to 16; and computing a power above 64 would take a long time
-        # and much memory, for a width no real range has. None, before computing it.
-        if not 2 <= base <= 16 or exponent > 64:
-            return None
-        value = int((match[3] or match[4]).replace("_", ""), base) * base ** exponent
-    except ValueError:
-        # A digit too large for its base, as in 2#3#; or more than 4300 digits, which int() refuses.
-        return None
-    # GHDL refuses a literal beyond integer bounds, as 1E64 or 16#FFFFFFFFFFFFFFFF#.
-    if value >= 2 ** 63:
-        return None
-    return -value if match[1] == "-" else value
-
-
-def range_width(up, low):
-    """up - low + 1: a number when both bounds are, else text, for bounds that add and subtract integers and
-    other terms, as N/2+M-1."""
-    upper, lower = integer(up), integer(low)
-    if upper is not None and lower is not None:
-        return upper - lower + 1
-    coefficients = {}
-    for sign, bound in ((1, up), (-1, low), (1, "1")):
-        # A literal keeps its exponent and its "+", as in the 1E+1 of N+1E+1, but only when it is the whole
-        # term: in 1E+1*2 the 1E+1 is a factor, and folding it would leave the *2 without a number.
-        for minus, term in re.findall(r"(-?)(\d[\w#]*[eE]\+\d[\d_]*(?=[+-]|$)|[^+-]+)", bound):
-            value = -sign if minus else sign
-            literal = integer(term)
-            if literal is not None:
-                term, value = "", value * literal
-            coefficients[term] = coefficients.get(term, 0) + value
-    width = ""
-    for term, value in coefficients.items():
-        if term:
-            width += (("-" if value < 0 else "+") + term) * abs(value)
-        elif value:
-            width += "%+d" % value
-    return width.lstrip("+")
 
 
 def is_simulation(wire):
@@ -177,7 +114,7 @@ class PdfDrawer:
 
     @staticmethod
     def wire(wire):
-        nb_wires = width(wire)
+        nb_wires = label(wire)
         dashed = is_simulation(wire)
         return {
             "name": wire.name,
