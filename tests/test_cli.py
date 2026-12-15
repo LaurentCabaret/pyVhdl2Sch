@@ -4,6 +4,7 @@ import shutil
 import struct
 import subprocess
 import tomllib
+import zlib
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,19 @@ def stroke_colors(svg):
 def png_size(png):
     """Width and height of a PNG file: bytes 16 to 24, as big-endian integers."""
     return struct.unpack(">II", png.read_bytes()[16:24])
+
+
+def png_first_pixel(png):
+    """The first pixel of a PNG, as its bytes: whatever the filter of its row, the first pixel is written as is."""
+    data, idat, i = png.read_bytes(), b"", 8
+    while i < len(data):
+        length, kind = struct.unpack(">I4s", data[i:i + 8])
+        if kind == b"IDAT":
+            idat += data[i + 8:i + 8 + length]
+        i += 12 + length
+    # 8 bits per sample; colour type 6: red, green, blue and alpha.
+    assert data[24:26] == bytes([8, 6])
+    return tuple(zlib.decompress(idat)[1:5])
 
 
 def write_tall_entity(folder):
@@ -129,6 +143,15 @@ def test_png_up_to_10000_pixels_tall(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     width, height = png_size(tmp_path / "tall.png")
     assert width == 400 and 9000 < height <= 10000
+
+
+# Without -bg, the background of a PNG is white and opaque, as -h says.
+def test_png_background_is_white_by_default(tmp_path):
+    result = run("pyV2S.py", "-ftpng", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert png_first_pixel(tmp_path / "InputGate.png") == (255, 255, 255, 255)
+    usage = run("pyV2S.py", "-h", cwd=tmp_path).stdout
+    assert "-bg : background color, white by default" in usage and "transparent" not in usage
 
 
 def test_png_has_the_requested_width(tmp_path):
