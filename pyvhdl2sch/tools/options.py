@@ -15,7 +15,6 @@ class Options:
         self.color = "black"
         self.verbose = False
         self.background_color = "white"
-        self.transparency = 1
         self.filename = ""
         self.format = "pdf"
         self.width = 500
@@ -51,7 +50,6 @@ class Options:
 
                     elif args[i].startswith("-bg"):
                         self.background_color = args[i].replace("-bg", "")
-                        self.transparency = 1
 
                     elif args[i].startswith("-ft"):
                         self.format = args[i].replace("-ft", "")
