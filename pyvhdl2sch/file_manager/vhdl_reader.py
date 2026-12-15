@@ -283,6 +283,10 @@ class Vhdl_reader:
         for i in range(0, len(self.entity.inouts)):
             self.entity.inouts[i].verbose()
 
+        print("%d linkages" % len(self.entity.linkages))
+        for wire in self.entity.linkages:
+            wire.verbose()
+
         pass
 
     def read_file(self):

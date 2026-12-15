@@ -79,6 +79,14 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     assert ports == [("a", "in", 1), ("q", "out", 1)]
 
 
+# -v counts and lists each mode, linkage too.
+def test_verbose_lists_the_linkage_ports(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; v : linkage std_logic);\nend e;\n")
+    Vhdl_reader(str(path), Options()).verbose()
+    assert capsys.readouterr().out.splitlines()[-2:] == ["1 linkages", " Wire: v - dir: linkage - type: std_logic"]
+
+
 # Two names without a comma between them are not VHDL: the port is not read, with a line that says so. The other
 # names of the list are read.
 def test_names_without_a_comma(tmp_path, capsys):
