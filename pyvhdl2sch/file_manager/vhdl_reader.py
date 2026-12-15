@@ -137,8 +137,19 @@ class Vhdl_reader:
                     if clean_words[0].lower() == "signal":
                         raw_line = self.remove_signal_from_text(raw_line)
                     names, colon, declaration = raw_line.partition(":")
-                    for name in names.split(","):
-                        self.extract_wire(name + " " + colon + declaration)
+                    # The names are followed by ":", and not by the ":" of ":=", which clean_line cuts as ": =", the
+                    # "=" glued to the value or not: "a, b in bit" lacks it, which VHDL refuses.
+                    if not colon or declaration.lstrip().startswith("="):
+                        print('%s: ":" is expected after the names, so it is not read as a port'
+                              % self.show_literals(" ".join(raw_line.split())).replace(": =", ":="))
+                    else:
+                        for name in names.split(","):
+                            # A name is one word: "a b : in bit" lacks a comma, which VHDL refuses.
+                            if len(name.split()) > 1:
+                                print('%s: one name is expected before ":", so it is not read as a port'
+                                      % " ".join(self.show_literals(word) for word in name.split()))
+                                continue
+                            self.extract_wire(name + " " + colon + declaration)
                 if state == "after_port":
                     break
 

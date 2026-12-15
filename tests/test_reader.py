@@ -79,6 +79,30 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     assert ports == [("a", "in", 1), ("q", "out", 1)]
 
 
+# Two names without a comma between them are not VHDL: the port is not read, with a line that says so. The other
+# names of the list are read.
+def test_names_without_a_comma(tmp_path, capsys):
+    assert read_ports(tmp_path, "a b : in std_logic; c, \\d e\\ f : in bit; q : out std_logic") == [
+        ("c", "in", 1), ("q", "out", 1)]
+    assert capsys.readouterr().out.splitlines() == [
+        'a b: one name is expected before ":", so it is not read as a port',
+        '\\d e\\ f: one name is expected before ":", so it is not read as a port']
+
+
+# A declaration without the ":" after its names is not VHDL either: none of its names is read, with a line.
+def test_declaration_without_a_colon(tmp_path, capsys):
+    ports = "g in bit; h bit; i, j in bit; k, l in bit := '0'; m; n, o in integer:=3; p in bit:='0'; q : out std_logic"
+    assert read_ports(tmp_path, ports) == [("q", "out", 1)]
+    assert capsys.readouterr().out.splitlines() == [
+        'g in bit: ":" is expected after the names, so it is not read as a port',
+        'h bit: ":" is expected after the names, so it is not read as a port',
+        'i, j in bit: ":" is expected after the names, so it is not read as a port',
+        "k, l in bit := '0': \":\" is expected after the names, so it is not read as a port",
+        'm: ":" is expected after the names, so it is not read as a port',
+        'n, o in integer :=3: ":" is expected after the names, so it is not read as a port',
+        "p in bit :='0': \":\" is expected after the names, so it is not read as a port"]
+
+
 # The integer literals of VHDL: based, with underscores, with an exponent, as in L10.vhd. The cases that
 # VHDL refuses, or that do not fit in 63 bits, are not read: the width falls back to text.
 @pytest.mark.parametrize("bounds, width", [
