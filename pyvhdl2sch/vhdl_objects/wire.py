@@ -81,15 +81,19 @@ def range_bits(words):
 class Wire:
     """A port as declared: its name, its type, the words of its constraint, between parentheses after the type
     (None without them), its resolution, as "x_res" or "(resolved)" (None without one), whether the type is
-    followed by a range the reader does not read, as "range 7 downto 0" after a vector or a "(" never closed, and
-    for an integer, the words of its range after "range", as ["0", "to", "7"] (None without one). Entity sets its dir.
+    followed by a range the reader does not read, as "range 7 downto 0" after a vector or a "(" never closed,
+    for an integer, the words of its range after "range", as ["0", "to", "7"] (None without one), and the words of
+    the constraints of its elements that follow its constraint, a list per level, as [["7", "downto", "0"]] for
+    t_arr(0 to 3)(7 downto 0) ([] without them). Entity sets its dir.
     The words are cut as the reader cuts them: a parenthesis is a word, but "+" and "-" stay with their
     neighbours, as in "N-1" or ")-1"."""
 
-    def __init__(self, name, type_mark, constraint, resolution, range_unread, integer_range=None):
+    def __init__(self, name, type_mark, constraint, resolution, range_unread, integer_range=None,
+                 element_constraints=()):
         self.name = name
         self.type_mark = type_mark
         self.constraint = constraint
+        self.element_constraints = list(element_constraints)
         self.resolution = resolution
         self.range_unread = range_unread
         self.integer_range = integer_range
@@ -120,12 +124,14 @@ class Wire:
         return None
 
     def subtype(self):
-        """The type and its constraint, as "std_logic_vector(7 downto 0)" or "natural range 0 to 7"."""
+        """The type and its constraints, as "std_logic_vector(7 downto 0)", "t_arr(0 to 3)(7 downto 0)" or
+        "natural range 0 to 7"."""
         if self.integer_range is not None:
             return "%s range %s" % (self.type_mark, " ".join(self.integer_range))
         if self.constraint is None:
             return self.type_mark
-        return "%s(%s)" % (self.type_mark, " ".join(self.constraint))
+        levels = [self.constraint] + self.element_constraints
+        return self.type_mark + "".join("(%s)" % " ".join(level) for level in levels)
 
     def verbose(self):
         sentence = " Wire: "

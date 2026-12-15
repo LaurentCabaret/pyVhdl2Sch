@@ -510,3 +510,18 @@ def test_constraint_with_a_function_call(tmp_path):
     path.write_text("entity e is\n  port (a : in std_logic_vector(log2ceil(N)-1 downto 0); q : out std_logic);\nend;\n")
     entity = Vhdl_reader(str(path), Options()).entity
     assert [wire.subtype() for wire in entity.inputs] == ["std_logic_vector(log2ceil ( N )-1 downto 0)"]
+
+
+# VHDL-2008 can constrain the elements of an array after its index, at each level, as in g08.vhd: every level is
+# read, and a default value is not one. The label stays the name of the type.
+def test_constraint_of_the_elements(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in t_arr(0 to 3)(7 downto 0); b : in t_arr(open)(N-1 downto 0);\n"
+                    "        c : in t_cube(0 to 1)(0 to 3)(7 downto 0) := (others => (others => x\"00\"));\n"
+                    "        d : in t_arr(0 to 3) := (others => (others => '0')));\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.subtype(), pdfdrawer.label(wire)) for wire in entity.inputs] == [
+        ("t_arr(0 to 3)(7 downto 0)", "t_arr"), ("t_arr(open)(N-1 downto 0)", "t_arr"),
+        ("t_cube(0 to 1)(0 to 3)(7 downto 0)", "t_cube"), ("t_arr(0 to 3)", "t_arr")]
+    message = "Port a: the width of t_arr(0 to 3)(7 downto 0) is not known, so it is labelled t_arr"
+    assert message in capsys.readouterr().out

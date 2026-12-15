@@ -184,6 +184,14 @@ class Vhdl_reader:
             del vhdl_wire_words[3:5 + len(elements)]
         after_type = vhdl_wire_words[4:]
         constraint = self.constraint(after_type)
+        # The elements of an array can be constrained after it, at each level, as in t_arr(0 to 3)(7 downto 0).
+        element_constraints = []
+        rest = after_type[len(constraint) + 2:] if constraint is not None else []
+        level = self.constraint(rest)
+        while level is not None:
+            element_constraints.append(level)
+            rest = rest[len(level) + 2:]
+            level = self.constraint(rest)
         # An integer can have a range, as "natural range 0 to 7", up to ":=", cut as ": =", "bus" or the end.
         integer_range = None
         type_name = vhdl_wire_words[3].lower().rsplit(".", 1)[-1]
@@ -194,7 +202,8 @@ class Vhdl_reader:
         # "range 7 downto 0" after a vector or a "(" never closed, are a range the reader does not read.
         range_unread = (constraint is None and integer_range is None and len(after_type) > 0
                         and after_type[0].lower() not in (":", "bus"))
-        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread, integer_range)
+        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread, integer_range,
+                    element_constraints)
 
         mode = vhdl_wire_words[2].lower()
         if mode == "in":
