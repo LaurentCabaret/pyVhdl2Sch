@@ -74,6 +74,7 @@ def test_help_exits_with_0(capsys, args):
     ("-w-5", "Invalid width: -w-5"),
     ("-w1.5", "Invalid width: -w1.5"),
     ("-w10001", "Invalid width: -w10001"),
+    pytest.param("-w" + "1" * 5000, "Invalid width: -w111", id="width of 5000 digits"),
 ])
 def test_invalid_value_is_a_usage_error(capsys, arg, message):
     with pytest.raises(SystemExit) as error:
@@ -82,7 +83,9 @@ def test_invalid_value_is_a_usage_error(capsys, arg, message):
     assert message in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("arg, width", [("-w1", 1), ("-w10000", 10000)])
+@pytest.mark.parametrize("arg, width", [
+    ("-w1", 1), ("-w10000", 10000), pytest.param("-w" + "0" * 5000 + "1", 1, id="1 after 5000 zeros"),
+    pytest.param("-w\u0660\u0660\u0660\u0661\u0660\u0660", 100, id="000100 in Arabic-Indic digits")])
 def test_width_limits(arg, width):
     assert analyse(arg, "demo.vhd").width == width
 
