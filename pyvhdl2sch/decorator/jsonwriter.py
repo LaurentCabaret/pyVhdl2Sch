@@ -13,8 +13,11 @@ def port(wire):
 
 
 def write_json(filename, entity):
-    """Writes the entity in filename, in JSON: its name and its ports, by mode."""
+    """Writes the entity in filename, in JSON: the name and the version of the format, then the name of the entity
+    and its ports, by mode."""
     ports = entity.inputs + entity.inouts + entity.outputs + entity.linkages
     with open(filename, "w", encoding="utf-8") as file:
-        json.dump({"entity": entity.name, "ports": [port(wire) for wire in ports]}, file, indent=2, ensure_ascii=False)
+        document = {"format": "pyvhdl2sch-entity", "version": "0.0", "entity": entity.name,
+                    "ports": [port(wire) for wire in ports]}
+        json.dump(document, file, indent=2, ensure_ascii=False)
         file.write("\n")

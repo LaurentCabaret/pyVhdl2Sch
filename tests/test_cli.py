@@ -173,7 +173,8 @@ def test_json_of_the_ports(tmp_path):
     result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == "The JSON was generated and named : e.json\n"
-    assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {"entity": "e", "ports": [
+    assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
+        "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
         {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "width": 1},
         {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "width": "N"},
         {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
