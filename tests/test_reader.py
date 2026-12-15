@@ -3,6 +3,7 @@ import pytest
 from pyvhdl2sch.decorator import pdfdrawer
 from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from pyvhdl2sch.tools.options import Options
+from pyvhdl2sch.vhdl_objects import wire as wire_module
 
 
 def read_ports(tmp_path, ports):
@@ -202,13 +203,40 @@ def test_vector_of_one_element_is_a_bus(tmp_path):
         ("v", "1", True), ("w", "1", True), ("a", None, False), ("b", None, False)]
 
 
+# An integer has the bits of its range, as synthesis encodes it; with a range of other bounds, its width is not known.
+@pytest.mark.parametrize("subtype, width", [
+    ("integer", 32), ("natural", 31), ("std.standard.positive", 31), ("integer range 0 to 64", 7),
+    ("natural range 7 downto 0", 3), ("INTEGER RANGE 0 TO 16#FF#", 8), ("integer range 0 to 3 := 0", 2),
+    ("natural range 0 to 0", 0), ("integer range 5 to 3", 0),
+    ("integer range 1 to 2 ** (W)", None), ("natural range 0 to W - 1", None), ("natural range t'range", None),
+])
+def test_width_of_an_integer(tmp_path, subtype, width):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in %s; q : out std_logic);\nend;\n" % subtype)
+    assert Vhdl_reader(str(path), Options()).entity.inputs[0].width() == width
+
+
+# With negative bounds, in two's complement.
+@pytest.mark.parametrize("words, bits", [
+    (["-128", "to", "127"], 8), (["-1", "to", "0"], 1), (["0", "downto", "-8"], 4), (["-", "8", "to", "7"], 4),
+])
+def test_bits_of_a_range(words, bits):
+    assert wire_module.range_bits(words) == bits
+
+
+def test_integer_of_unknown_width_is_drawn_as_unknown(tmp_path, capsys):
+    ports = read_ports(tmp_path, "w : in integer range 1 to 2 ** (W); q : out std_logic")
+    assert ports == [("w", "in", "????"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port w: the width of integer range 1 to 2 ** ( W ) is not computed, so it is drawn as ????\n"
+
+
 # The width alone, without the drawing: None when it is not known, and no message.
 def test_width_of_a_port(tmp_path, capsys):
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (a : in std_logic; n : in natural; v : in unsigned(N-1 downto 0);\n"
                     "    c : in std_logic_vector(t'range); u : in unsigned; r : in t_rec; t : in time);\nend;\n")
     entity = Vhdl_reader(str(path), Options()).entity
-    assert [wire.width() for wire in entity.inputs] == [1, 32, "N", None, None, None, None]
+    assert [wire.width() for wire in entity.inputs] == [1, 31, "N", None, None, None, None]
     assert capsys.readouterr().out == ""
 
 
@@ -350,7 +378,7 @@ def test_resolution_without_a_type(tmp_path):
     ("p : out x_res bit; v : in x_res std_ulogic_vector(7 downto 0); r : in x_res t_rec",
      [("v", "in", 8), ("r", "in", "t_rec"), ("p", "out", 1)]),
     ("p : in \\my res\\ bit", [("p", "in", 1)]),
-    ("a : in natural range 0 to 7; b : in std_logic bus", [("a", "in", 32), ("b", "in", 1)]),
+    ("a : in natural range 0 to 7; b : in std_logic bus", [("a", "in", 3), ("b", "in", 1)]),
 ], ids=["std_logic and std_logic_vector", "other types", "extended identifier", "range and bus"])
 def test_resolution_function_before_the_type(tmp_path, ports, expected):
     assert read_ports(tmp_path, ports) == expected

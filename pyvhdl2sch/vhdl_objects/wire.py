@@ -56,30 +56,54 @@ def range_width(up, low):
     return width.lstrip("+")
 
 
+def range_bits(words):
+    """The fewest bits that hold every value of a range of integer literals, as the words "0 to 64" (7) or
+    "-128 to 127" (8): unsigned when no bound is negative, else in two's complement; 0 for a null range.
+    None when a bound is not an integer literal, or the range has no "to" or "downto"."""
+    directions = [i for i, word in enumerate(words) if word.lower() in ("to", "downto")]
+    if not directions:
+        return None
+    i = directions[0]
+    left, right = integer("".join(words[:i])), integer("".join(words[i + 1:]))
+    if left is None or right is None:
+        return None
+    low, high = (left, right) if words[i].lower() == "to" else (right, left)
+    if low > high:
+        return 0
+    if low >= 0:
+        return high.bit_length()
+    return max((-low - 1).bit_length(), high.bit_length()) + 1
+
+
 class Wire:
     """A port as declared: its name, its type, the words of its constraint, between parentheses after the type
-    (None without them), its resolution, as "x_res" or "(resolved)" (None without one), and whether the type is
-    followed by a range the reader does not read, as "range 7 downto 0" or a "(" never closed. Entity sets its dir.
+    (None without them), its resolution, as "x_res" or "(resolved)" (None without one), whether the type is
+    followed by a range the reader does not read, as "range 7 downto 0" after a vector or a "(" never closed, and
+    for an integer, the words of its range after "range", as ["0", "to", "7"] (None without one). Entity sets its dir.
     The words are cut as the reader cuts them: a parenthesis is a word, but "+" and "-" stay with their
     neighbours, as in "N-1" or ")-1"."""
 
-    def __init__(self, name, type_mark, constraint, resolution, range_unread):
+    def __init__(self, name, type_mark, constraint, resolution, range_unread, integer_range=None):
         self.name = name
         self.type_mark = type_mark
         self.constraint = constraint
         self.resolution = resolution
         self.range_unread = range_unread
+        self.integer_range = integer_range
         pass
 
     def width(self):
-        """The number of wires: 1 for a std_logic, 32 for an integer, and for a vector, the width of its range
-        "a downto b" or "a to b", as text when a bound has names. None when it is not known."""
+        """The number of wires: 1 for a std_logic; for an integer, the bits of its range, as synthesis encodes
+        them: 32 for integer, 31 for natural and positive, the bits of range_bits with a range; and for a vector,
+        the width of its range "a downto b" or "a to b", as text when a bound has names. None when it is not known."""
         # A type can be written with its package, as ieee.std_logic_1164.std_logic.
         name = self.type_mark.lower().rsplit(".", 1)[-1]
         if name in ONE_WIRE:
             return 1
         if name in INTEGERS:
-            return 32
+            if self.integer_range is None:
+                return 32 if name == "integer" else 31
+            return range_bits(self.integer_range)
         bounds = self.constraint or []
         if name in VECTORS and len(bounds) == 3:
             if bounds[1].lower() == "downto":
@@ -89,7 +113,9 @@ class Wire:
         return None
 
     def subtype(self):
-        """The type and its constraint, as "std_logic_vector(7 downto 0)"."""
+        """The type and its constraint, as "std_logic_vector(7 downto 0)" or "natural range 0 to 7"."""
+        if self.integer_range is not None:
+            return "%s range %s" % (self.type_mark, " ".join(self.integer_range))
         if self.constraint is None:
             return self.type_mark
         return "%s(%s)" % (self.type_mark, " ".join(self.constraint))

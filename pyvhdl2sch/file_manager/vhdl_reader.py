@@ -4,7 +4,7 @@
 import os
 import re
 from pyvhdl2sch.vhdl_objects.entity import Entity
-from pyvhdl2sch.vhdl_objects.wire import Wire
+from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
 from pyvhdl2sch.vhdl_objects.library import Library
 from pyvhdl2sch.tools.options import Options
 
@@ -165,10 +165,17 @@ class Vhdl_reader:
             del vhdl_wire_words[3:5 + len(elements)]
         after_type = vhdl_wire_words[4:]
         constraint = self.constraint(after_type)
+        # An integer can have a range, as "natural range 0 to 7", up to ":=", cut as ": =", "bus" or the end.
+        integer_range = None
+        type_name = vhdl_wire_words[3].lower().rsplit(".", 1)[-1]
+        if type_name in INTEGERS and after_type[:1] and after_type[0].lower() == "range":
+            ends = [i for i, word in enumerate(after_type) if word.lower() in (":", "bus")]
+            integer_range = after_type[1:ends[0] if ends else len(after_type)]
         # Without a constraint, the type is followed by ":=", cut as ": =", by "bus" or by nothing. Other words, as
-        # "range 7 downto 0" or a "(" never closed, are a range the reader does not read.
-        range_unread = constraint is None and len(after_type) > 0 and after_type[0].lower() not in (":", "bus")
-        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread)
+        # "range 7 downto 0" after a vector or a "(" never closed, are a range the reader does not read.
+        range_unread = (constraint is None and integer_range is None and len(after_type) > 0
+                        and after_type[0].lower() not in (":", "bus"))
+        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread, integer_range)
 
         mode = vhdl_wire_words[2].lower()
         if mode == "in":
