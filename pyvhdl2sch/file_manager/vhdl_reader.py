@@ -13,9 +13,11 @@ from pyvhdl2sch.tools.options import Options
 BEFORE_A_CHARACTER = ("abs", "and", "downto", "else", "mod", "nand", "nor", "not", "or", "range", "rem", "rol", "ror",
                       "sla", "sll", "sra", "srl", "to", "when", "xnor", "xor")
 # A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
+# A comment ends at the end of the line, which a vertical tab or a form feed also marks; Python already reads a
+# carriage return as a new line.
 # The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0'); after one of these
 # reserved words, it begins a character, as in true and';', range'a' to'z' or ';' when b else';'.
-LEXEMES = re.compile(r'--[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|\'(?:(?<![\w)\]\\]\')|%s).\''
+LEXEMES = re.compile(r'--[^\n\v\f]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|\'(?:(?<![\w)\]\\]\')|%s).\''
                      % "|".join(r"(?<=\b%s')" % word for word in BEFORE_A_CHARACTER), re.IGNORECASE)
 
 

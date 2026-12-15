@@ -340,6 +340,12 @@ def test_literals(tmp_path, ports, expected):
     assert read_ports(tmp_path, ports) == expected
 
 
+# A form feed, a vertical tab or a carriage return ends a comment, as a new line does.
+@pytest.mark.parametrize("end", ["\f", "\v", "\r"], ids=["form feed", "vertical tab", "carriage return"])
+def test_end_of_a_comment(tmp_path, end):
+    assert read_ports(tmp_path, "a : in std_logic; -- c%sq : out std_logic" % end) == [("a", "in", 1), ("q", "out", 1)]
+
+
 # VHDL-2008 comments, which can span lines and hold ";", "--" or a quote, as in L1.vhd.
 @pytest.mark.parametrize("ports, expected", [
     ("a : in std_logic;\n/* b : in std_logic; */\nq : out std_logic", [("a", "in", 1), ("q", "out", 1)]),
