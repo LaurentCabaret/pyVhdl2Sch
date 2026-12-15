@@ -138,6 +138,11 @@ def test_width_of_a_range_of_literals(tmp_path, bounds, width):
     # The names cancel out: the width is a number.
     ("N-1 downto N-8", 8),
     ("N downto N", 1),
+    # The range after the type of the index.
+    ("natural range 7 downto 0", 8),
+    ("INTEGER RANGE 0 TO 3", 4),
+    ("work.p.index_t range 7 downto 0", 8),
+    ("natural range N-1 downto 0", "N"),
 ])
 def test_width_of_a_symbolic_range(tmp_path, bounds, width):
     ports = read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds)

@@ -98,8 +98,8 @@ class Wire:
     def width(self):
         """The number of wires: 1 for a std_logic; for an integer, the bits of its range, as synthesis encodes
         them: 32 for integer, 31 for natural and positive, the bits of range_bits with a range; and for a vector,
-        the width of its range "a downto b" or "a to b", as text when it does not fold to a number. None when it is
-        not known."""
+        the width of its range "a downto b" or "a to b", after the type of its index or not, as text when it does
+        not fold to a number. None when it is not known."""
         # A type can be written with its package, as ieee.std_logic_1164.std_logic.
         name = self.type_mark.lower().rsplit(".", 1)[-1]
         if name in ONE_WIRE:
@@ -109,6 +109,9 @@ class Wire:
                 return 32 if name == "integer" else 31
             return range_bits(self.integer_range)
         bounds = self.constraint or []
+        # The range can follow the type of the index, as in (natural range 7 downto 0).
+        if len(bounds) == 5 and bounds[1].lower() == "range":
+            bounds = bounds[2:]
         if name in VECTORS and len(bounds) == 3:
             if bounds[1].lower() == "downto":
                 return range_width(bounds[0], bounds[2])
