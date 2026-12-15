@@ -201,7 +201,7 @@ class Vhdl_reader:
             self.entity.add_input(wire)
 
         if mode == "out" or mode == "buffer":
-            self.entity.add_output(wire)
+            self.entity.add_output(wire, mode)
 
         if mode == "inout":
             self.entity.add_inout(wire)

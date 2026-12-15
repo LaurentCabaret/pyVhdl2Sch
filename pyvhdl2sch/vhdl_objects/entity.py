@@ -22,8 +22,9 @@ class Entity:
         self.inputs.append(wire)
         pass
 
-    def add_output(self, wire):
-        wire.dir = "out"
+    def add_output(self, wire, mode="out"):
+        """An output, of mode "out" or "buffer", as written: both are drawn on the right."""
+        wire.dir = mode
         self.outputs.append(wire)
         pass
 
