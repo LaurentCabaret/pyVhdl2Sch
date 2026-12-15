@@ -182,7 +182,8 @@ def test_types_for_simulation_are_dashed(tmp_path):
 # Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port.
 def test_json_of_the_ports(tmp_path):
     ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
-             "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural")
+             "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
+             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH")
     (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
     result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -194,6 +195,8 @@ def test_json_of_the_ports(tmp_path):
         {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
         {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "width": None},
         {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "width": 31},
+        {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "width": 8},
+        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "width": None},
         {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "width": 1}]}
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 

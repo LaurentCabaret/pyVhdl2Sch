@@ -1,13 +1,21 @@
 import json
 
 
+def constraint(wire):
+    """The constraint as read: the words between the parentheses after the type, as "7 downto 0", or for an integer,
+    "range" and the words of its range, as "range 0 to 7"; None without one."""
+    if wire.integer_range is not None:
+        return " ".join(["range"] + wire.integer_range)
+    return None if wire.constraint is None else " ".join(wire.constraint)
+
+
 def port(wire):
     """A port: its name, its mode, its type and its constraint as read, and its width as Wire.width gives it."""
     return {
         "name": wire.name,
         "mode": wire.dir,
         "type": wire.type_mark,
-        "constraint": None if wire.constraint is None else " ".join(wire.constraint),
+        "constraint": constraint(wire),
         "width": wire.width(),
     }
 
