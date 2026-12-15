@@ -268,7 +268,7 @@ class Vhdl_reader:
     def read_file(self):
         """
         The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
-        self.encoding, in which the test bench is written.
+        self.encoding, the one that decoded it.
         """
         self.encoding = "utf-8"
         try:

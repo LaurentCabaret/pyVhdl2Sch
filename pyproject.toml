@@ -10,10 +10,9 @@ dependencies = ["typst==0.15.2", "colour"]
 
 [project.scripts]
 pyV2S = "pyV2S:main"
-pyV2TB = "pyV2TB:main"
 
 [tool.setuptools]
-py-modules = ["pyV2S", "pyV2TB"]
+py-modules = ["pyV2S"]
 packages = [
     "pyvhdl2sch",
     "pyvhdl2sch.decorator",

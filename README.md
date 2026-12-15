@@ -10,7 +10,7 @@ The CI tests pyVhdl2Sch on Ubuntu 24.04 and 26.04, and on macOS 15 and 26 on App
 
 pyVhdl2Sch needs Python 3.11 or later. pip installs what it needs with it: Typst and colour.
 
-To use pyV2S and pyV2TB from any folder, install them with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
+To use pyV2S from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
     git clone https://github.com/LaurentCabaret/pyVhdl2Sch.git
     cd pyVhdl2Sch
@@ -57,14 +57,6 @@ Options
 Example:
 
     ./pyV2S.py -v -ftpng -w1000 -fgred -bgblue myVhdlfile.vhd
-
-Test bench
-----------
-pyV2TB is deprecated and will be removed in version 0.3.0.
-
-pyV2TB writes a test bench for the entity of each file, named `tb_myEntity.vhd`, in the current folder:
-
-    ./pyV2TB.py myVhdlfile.vhd
 
 Tests
 =====

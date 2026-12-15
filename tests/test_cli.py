@@ -3,6 +3,7 @@ import re
 import shutil
 import struct
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -41,18 +42,10 @@ def test_schematic_of_a_dashed_file_name(tmp_path, path):
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
-def test_testbench_of_a_dashed_file_name(tmp_path):
-    shutil.copy(DEMO, tmp_path / "uart-rx.vhd")
-    result = run("pyV2TB.py", "uart-rx.vhd", cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
-
-
-def test_testbench_is_deprecated(tmp_path):
-    result = run("pyV2TB.py", str(DEMO), cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr == "pyV2TB is deprecated and will be removed in version 0.3.0\n"
-    assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
+def test_only_pyV2S_is_installed():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert project["project"]["scripts"] == {"pyV2S": "pyV2S:main"}
+    assert project["tool"]["setuptools"]["py-modules"] == ["pyV2S"]
 
 
 def test_demo_from_any_folder(tmp_path):
@@ -85,41 +78,34 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
     assert warning in result.stdout
 
 
-# Until the drawing of a linkage port is decided, each output says that it leaves the port out.
-@pytest.mark.parametrize("script, message", [
-    ("pyV2S.py", "Port vref: its mode, linkage, is not drawn\n"),
-    ("pyV2TB.py", "Port vref: its mode, linkage, is left out of the test bench\n"),
-])
-def test_linkage_port_is_reported(tmp_path, script, message):
+# Until the drawing of a linkage port is decided, pyV2S says that it leaves the port out.
+def test_linkage_port_is_reported(tmp_path):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : linkage std_logic);\nend;\n")
-    result = run(script, "e.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.startswith(message)
+    assert result.stdout.startswith("Port vref: its mode, linkage, is not drawn\n")
 
 
-@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
-def test_no_file_is_a_usage_error(tmp_path, script):
-    result = run(script, "-v", cwd=tmp_path)
+def test_no_file_is_a_usage_error(tmp_path):
+    result = run("pyV2S.py", "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
     assert result.stdout.startswith("No vhdl file given\n")
     assert "Usage" in result.stdout
 
 
-@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
 @pytest.mark.parametrize("path", ["absent.vhd", "rtl"])
-def test_unreadable_file_is_reported(tmp_path, script, path):
+def test_unreadable_file_is_reported(tmp_path, path):
     (tmp_path / "rtl").mkdir()
-    result = run(script, path, cwd=tmp_path)
+    result = run("pyV2S.py", path, cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "'%s'" % path in result.stdout
     assert "Traceback" not in result.stderr
 
 
-@pytest.mark.parametrize("script, output", [("pyV2S.py", "InputGate.pdf"), ("pyV2TB.py", "tb_InputGate.vhd")])
-def test_files_after_an_unreadable_one_are_processed(tmp_path, script, output):
-    result = run(script, "absent.vhd", str(DEMO), cwd=tmp_path)
+def test_files_after_an_unreadable_one_are_processed(tmp_path):
+    result = run("pyV2S.py", "absent.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert (tmp_path / output).is_file(), result.stdout + result.stderr
+    assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
 # At -w400, tall.vhd is about 9050 pixels tall.
