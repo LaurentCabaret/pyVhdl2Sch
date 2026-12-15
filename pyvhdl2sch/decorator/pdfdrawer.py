@@ -4,6 +4,7 @@
 import json
 import math
 import os
+import re
 import struct
 
 import typst
@@ -69,9 +70,22 @@ def is_simulation(wire):
     return wire.type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
 
 
+# After "clk" or "clock", a word that says the port is not the clock itself: clkEn, axiClkRst, qpllRefClkLost.
+NOT_THE_CLOCK = {"en", "ena", "enable", "rst", "rstn", "reset", "lost", "active", "stable", "locked", "lock",
+                 "sel", "select", "cnt", "count", "gap", "gen", "restart", "valid"}
+
+
 def is_clock(wire):
-    """A port is drawn as a clock when "clk" is in its name, its type or its constraint."""
-    return "clk" in " ".join([wire.name, wire.type_mark] + (wire.constraint or [])).lower()
+    """A port is drawn as a clock when a word of its name has "clk" or "clock", and neither the rest of that word
+    nor a word after it is in NOT_THE_CLOCK. The name is cut into words at "_", between a small letter or a digit
+    and a capital, and where a letter and a digit meet."""
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])", "_", wire.name)
+    words = [word for word in name.lower().split("_") if word]
+    for i, word in enumerate(words):
+        found = re.fullmatch(r".*(?:clk|clock)(.*)", word)
+        if found and found.group(1) not in NOT_THE_CLOCK and not NOT_THE_CLOCK & set(words[i + 1:]):
+            return True
+    return False
 
 
 class PdfDrawer:

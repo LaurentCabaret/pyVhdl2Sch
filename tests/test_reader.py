@@ -346,14 +346,27 @@ def test_resolution_function_before_the_type(tmp_path, ports, expected):
     assert read_ports(tmp_path, ports) == expected
 
 
-# "clk" in the name, the type or the constraint marks a clock; not in the default value.
-def test_clock_mark(tmp_path):
+# A word of the name with "clk" or "clock" marks a clock, unless the word or a word after it says it is not the clock.
+# The type, the constraint and the default value do not count.
+@pytest.mark.parametrize("name, clock", [
+    ("clk", True), ("Clock", True), ("axiClk", True), ("clk_i", True), ("i_clk", True), ("aclk", True),
+    ("STABLE_CLOCK", True), ("clk125MHz", True), ("bitClkInv", True), ("refClk2Rst", False),
+    ("clkEn", False), ("clk_en", False), ("CLKEN", False), ("axiClkRst", False), ("qpllRefClkLost", False),
+    ("PLLREFCLKLOST", False), ("rxUsrClkActive", False), ("data", False),
+])
+def test_clock_mark_by_name(tmp_path, name, clock):
     path = tmp_path / "e.vhd"
-    path.write_text("entity e is\n  port (clk : in std_logic; s : in t_clk_sel; v : in std_logic_vector(clk_w-1 downto 0);\n"
+    path.write_text("entity e is\n  port (%s : in std_logic; q : out std_logic);\nend;\n" % name)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs] == [(name, clock)]
+
+
+def test_clock_mark_not_by_type(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (s : in t_clk_sel; v : in std_logic_vector(clk_w-1 downto 0);\n"
                     "        d : in std_logic := clk_x; q : out std_logic);\nend;\n")
     entity = Vhdl_reader(str(path), Options()).entity
-    marks = [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs + entity.outputs]
-    assert marks == [("clk", True), ("s", True), ("v", True), ("d", False), ("q", False)]
+    assert [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs] == [("s", False), ("v", False), ("d", False)]
 
 
 # The reader glues a sign to a parenthesis, as in ")-1": the constraint still ends at its own ")".
