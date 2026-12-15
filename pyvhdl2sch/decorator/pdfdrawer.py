@@ -4,12 +4,14 @@
 import json
 import math
 import os
+import re
 import struct
 
 import typst
 from colour import Color
 
 from pyvhdl2sch.tools.options import MAX_PNG_SIDE
+from pyvhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -32,6 +34,70 @@ def png_height(width_pt, height_pt, width_px):
     return max(1, math.floor(f32(pixels_per_pt * f32(height_pt)) + 0.5))
 
 
+# GHDL 6.1.0 does not synthesise a port of these types.
+SIMULATION = ("real", "time", "delay_length")
+
+
+def lower_case(name):
+    """name in small letters, but for its extended identifiers, whose case counts, as \\My T\\ in work.\\My T\\."""
+    return re.sub(r"\\(?:[^\\]|\\\\)*\\|[^\\]+", lambda part: part[0] if part[0][0] == "\\" else part[0].lower(), name)
+
+
+def label(wire):
+    """The label of a port: its width as Wire.width gives it. When the width is not known:
+    "????" for a vector with another range or a range the reader does not read, and for an integer with a range
+    of other bounds, and the name of the type for a vector without a range, a type of SIMULATION or any other type,
+    all with a message."""
+    width = wire.width()
+    if width is not None:
+        return width
+    type_mark = lower_case(wire.type_mark)
+    if is_simulation(wire):
+        print("Port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
+              % (wire.name, wire.subtype(), type_mark))
+        return type_mark
+    if type_mark.rsplit(".", 1)[-1] in INTEGERS:
+        print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
+        return "????"
+    if type_mark.rsplit(".", 1)[-1] in VECTORS:
+        # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
+        if wire.range_unread:
+            print("Port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
+            return "????"
+        # Its width is set where the entity is used.
+        if wire.constraint is None:
+            print("Port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
+            return type_mark
+        print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
+        return "????"
+    print("Port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
+    return type_mark
+
+
+def is_simulation(wire):
+    """A port of a type of SIMULATION, or that takes the subtype of a generic of such a type, is drawn as one dashed
+    line, labelled with its type."""
+    return wire.declared().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
+
+
+# After "clk" or "clock", a word that says the port is not the clock itself: clkEn, axiClkRst, qpllRefClkLost.
+NOT_THE_CLOCK = {"en", "ena", "enable", "rst", "rstn", "reset", "lost", "active", "stable", "locked", "lock",
+                 "sel", "select", "cnt", "count", "gap", "gen", "restart", "valid"}
+
+
+def is_clock(wire):
+    """A port is drawn as a clock when a word of its name has "clk" or "clock", and neither the rest of that word
+    nor a word after it is in NOT_THE_CLOCK. The name is cut into words at "_", between a small letter or a digit
+    and a capital, and where a letter and a digit meet."""
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])", "_", wire.name)
+    words = [word for word in name.lower().split("_") if word]
+    for i, word in enumerate(words):
+        found = re.fullmatch(r".*(?:clk|clock)(.*)", word)
+        if found and found.group(1) not in NOT_THE_CLOCK and not NOT_THE_CLOCK & set(words[i + 1:]):
+            return True
+    return False
+
+
 class PdfDrawer:
     """Draws the schematic of an entity in filename, as PDF, SVG or PNG (options.format)."""
 
@@ -41,7 +107,8 @@ class PdfDrawer:
             "fg": self.hex_color(options.color, "foreground", "black"),
             "bg": self.hex_color(options.background_color, "background", "white", options.transparency),
             "inputs": [self.wire(w) for w in entity.inputs],
-            "inouts": [self.wire(w) for w in entity.inouts],
+            # A linkage port has no direction: it is drawn as an inout.
+            "inouts": [self.wire(w) for w in entity.inouts + entity.linkages],
             "outputs": [self.wire(w) for w in entity.outputs],
         }
         # Only the fonts shipped with the package: the drawing is the same everywhere.
@@ -68,9 +135,17 @@ class PdfDrawer:
             color = Color(default)
         return color.hex_l + "%02x" % round(alpha * 255)
 
-    def wire(self, wire):
+    @staticmethod
+    def wire(wire):
+        nb_wires = label(wire)
+        dashed = is_simulation(wire)
+        # Only a type of one wire is drawn as one wire, or the subtype of a generic of such a type: a vector of one
+        # element is a bus labelled 1.
+        one_wire = wire.declared().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
             "name": wire.name,
-            "label": None if wire.nb_wires == 1 else "%s" % wire.nb_wires,
-            "clk": wire.type == "clk",
+            "label": None if one_wire else "%s" % nb_wires,
+            "bus": not one_wire and not dashed,
+            "dashed": dashed,
+            "clk": is_clock(wire),
         }

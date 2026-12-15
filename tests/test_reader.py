@@ -1,15 +1,17 @@
 import pytest
 
+from pyvhdl2sch.decorator import pdfdrawer
 from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from pyvhdl2sch.tools.options import Options
+from pyvhdl2sch.vhdl_objects import wire as wire_module
 
 
 def read_ports(tmp_path, ports):
-    """(name, dir, nb_wires) of each port of an entity whose port clause holds ports."""
+    """(name, dir, label) of each port of an entity whose port clause holds ports, as the drawing labels it."""
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (\n%s\n  );\nend e;\n" % ports)
     entity = Vhdl_reader(str(path), Options()).entity
-    return [(wire.name, wire.dir, wire.nb_wires) for wire in entity.inputs + entity.outputs + entity.inouts]
+    return [(wire.name, wire.dir, pdfdrawer.label(wire)) for wire in entity.inputs + entity.outputs + entity.inouts]
 
 
 def test_entity_closed_by_end_alone(tmp_path):
@@ -19,10 +21,47 @@ def test_entity_closed_by_end_alone(tmp_path):
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 
+# The ports that follow, of a component, an instance or the next entity, are not the entity's.
+@pytest.mark.parametrize("rest", [
+    "architecture sim of tb is\n  component dut\n    port (a : in std_logic; q : out std_logic);\n"
+    "  end component;\nbegin\nend sim;\n",
+    "architecture sim of tb is\nbegin\n  u : entity work.dut port map (r => r);\nend sim;\n",
+    "entity other is\n  port (a : in std_logic);\nend other;\n",
+], ids=["component", "instance", "next entity"])
+@pytest.mark.parametrize("entity", ["entity tb is\nend tb;\n", "entity tb is\nbegin\nend tb;\n",
+                                    "entity tb is /* test bench */ end tb;\n"], ids=["end", "begin", "comment"])
+def test_entity_without_ports(tmp_path, entity, rest):
+    path = tmp_path / "tb.vhd"
+    path.write_text(entity + "\n" + rest)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, entity.inputs + entity.outputs + entity.inouts) == ("tb", [])
+
+
+# An "end" in the generic clause does not end the entity.
+@pytest.mark.parametrize("generic", ['G : string := "at end of frame"', "G : integer := 1 /* end */",
+                                     'N : integer := 1; G : string := "at end of frame"'],
+                         ids=["string", "comment", "string in a second generic"])
+def test_end_in_the_generic_clause(tmp_path, generic):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (%s);\n  port (a : in std_logic);\nend e;\n" % generic)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
+
+
+# Only the first entity is read; a message names the others, as for F2.vhd. An instance is no entity.
+def test_other_entities_are_named(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity first is\n  port (a : in std_logic);\nend first;\n\n"
+                    "architecture rtl of first is\nbegin\n  u : entity work.second port map (b => a);\nend rtl;\n\n"
+                    "entity second is\n  port (b : in std_logic);\nend second;\n\nentity third is\nend third;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, capsys.readouterr().out) == ("first", "Only the first entity is read, first, not second, third\n")
+
+
 def test_keywords_in_any_case(tmp_path):
     ports = read_ports(tmp_path, "SIGNAL a : IN std_logic; b : Out std_logic; "
                                  "c : BUFFER std_logic; d : InOut std_logic")
-    assert ports == [("a", "in", 1), ("b", "out", 1), ("c", "out", 1), ("d", "inout", 1)]
+    assert ports == [("a", "in", 1), ("b", "out", 1), ("c", "buffer", 1), ("d", "inout", 1)]
 
 
 def test_comment_right_after_a_semicolon(tmp_path):
@@ -40,6 +79,87 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     assert ports == [("a", "in", 1), ("q", "out", 1)]
 
 
+# -v counts and lists each mode, linkage too.
+def test_verbose_lists_the_linkage_ports(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; v : linkage std_logic);\nend e;\n")
+    Vhdl_reader(str(path), Options()).verbose()
+    assert capsys.readouterr().out.splitlines()[-2:] == ["1 linkages", " Wire: v - dir: linkage - type: std_logic"]
+
+
+# Two names without a comma between them are not VHDL: the port is not read, with a line that says so. The other
+# names of the list are read.
+def test_names_without_a_comma(tmp_path, capsys):
+    assert read_ports(tmp_path, "a b : in std_logic; c, \\d e\\ f : in bit; q : out std_logic") == [
+        ("c", "in", 1), ("q", "out", 1)]
+    assert capsys.readouterr().out.splitlines() == [
+        'a b: one name is expected before ":", so it is not read as a port',
+        '\\d e\\ f: one name is expected before ":", so it is not read as a port']
+
+
+# A declaration without the ":" after its names is not VHDL either: none of its names is read, with a line.
+def test_declaration_without_a_colon(tmp_path, capsys):
+    ports = "g in bit; h bit; i, j in bit; k, l in bit := '0'; m; n, o in integer:=3; p in bit:='0'; q : out std_logic"
+    assert read_ports(tmp_path, ports) == [("q", "out", 1)]
+    assert capsys.readouterr().out.splitlines() == [
+        'g in bit: ":" is expected after the names, so it is not read as a port',
+        'h bit: ":" is expected after the names, so it is not read as a port',
+        'i, j in bit: ":" is expected after the names, so it is not read as a port',
+        "k, l in bit := '0': \":\" is expected after the names, so it is not read as a port",
+        'm: ":" is expected after the names, so it is not read as a port',
+        'n, o in integer :=3: ":" is expected after the names, so it is not read as a port',
+        "p in bit :='0': \":\" is expected after the names, so it is not read as a port"]
+
+
+# The integer literals of VHDL: based, with underscores, with an exponent, as in L10.vhd. The cases that
+# VHDL refuses, or that do not fit in 63 bits, are not read: the width falls back to text.
+@pytest.mark.parametrize("bounds, width", [
+    ("16#F# downto 0", 16),
+    # A null range has no element.
+    ("0 downto 7", 0),
+    ("7 to 0", 0),
+    ("0 downto 1", 0),
+    # Terms that fold to a number give a number, as a literal does.
+    ("16#1#-1 downto 0", 1),
+    ("8-1 downto 0", 8),
+    ("16#1#-1 downto 5", 0),
+    ("16#1# downto 16#1#+1", 0),
+    ("1_023 downto 0", 1024),
+    ("0 to 2#111#", 8),
+    ("1E1 downto 1", 10),
+    ("N+16#F# downto 0", "N+16"),
+    ("16#F_F# downto 0", 256),
+    ("1_6#F# downto 0", 16),
+    ("1E0_1 downto 0", 11),
+    ("1E+1 downto 0", 11),
+    ("N+1E+1 downto 0", "N+11"),
+    ("N+2#1#E+2 downto 0", "N+5"),
+    # A literal that is a factor, as 1E+1 in 1E+1*2 or 2*1E+1, stays text in its term; W1E is a name.
+    ("1E+1*2 downto 0", "1E+1*2+1"),
+    ("N+1E+1/2 downto 0", "N+1E+1/2+1"),
+    ("2*1E+1 downto 0", "2*1E+1+1"),
+    ("2*1E+1 downto 5", "2*1E+1-4"),
+    ("N*1E+1 downto 0", "N*1E+1+1"),
+    ("W1E+1 downto 0", "W1E+2"),
+    ("2#3# downto 0", "2#3#+1"),
+    ("20#F# downto 0", "20#F#+1"),
+    ("0#10# downto 0", "0#10#+1"),
+    ("1E64 downto 0", "1E64+1"),
+    ("1E5000 downto 0", "1E5000+1"),
+    # The largest value GHDL accepts is read; the one after, which it refuses, is not.
+    ("16#7FFF_FFFF_FFFF_FFFF# downto 0", 2 ** 63),
+    ("16#8000_0000_0000_0000# downto 0", "16#8000_0000_0000_0000#+1"),
+    # An exponent above 64 is not computed, even when the mantissa is 0.
+    ("0E100 downto 0", "0E100+1"),
+    # Python refuses to convert more than 4300 digits: that refusal stays inside the fallback. The two cases
+    # are named, as pytest would otherwise repeat the whole literal in the name of the test.
+    pytest.param("1E" + "1" * 4301 + " downto 0", "1E" + "1" * 4301 + "+1", id="exponent of 4301 digits"),
+    pytest.param("2" + "0" * 4300 + "#1# downto 0", "2" + "0" * 4300 + "#1#+1", id="base of 4301 digits"),
+])
+def test_width_of_a_range_of_literals(tmp_path, bounds, width):
+    assert read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds) == [("a", "in", width)]
+
+
 @pytest.mark.parametrize("bounds, width", [
     ("N downto 0", "N+1"),
     ("7 downto N", "8-N"),
@@ -47,20 +167,401 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     ("3 to N-1", "N-3"),
     ("N/2-1 downto 0", "N/2"),
     ("N+N-1 downto 0", "N+N"),
+    # The names cancel out: the width is a number.
+    ("N-1 downto N-8", 8),
+    ("N downto N", 1),
+    # The range after the type of the index.
+    ("natural range 7 downto 0", 8),
+    ("INTEGER RANGE 0 TO 3", 4),
+    ("work.p.index_t range 7 downto 0", 8),
+    ("natural range N-1 downto 0", "N"),
 ])
 def test_width_of_a_symbolic_range(tmp_path, bounds, width):
     ports = read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds)
     assert ports == [("a", "in", width)]
 
 
-# b comes second: a first port refused ends on an AttributeError.
 @pytest.mark.parametrize("bounds", ["(N-1) downto 0", "2 * N - 1 downto 0"])
 def test_unsupported_range_is_reported(tmp_path, bounds):
-    ports = read_ports(tmp_path, "a : in std_logic; b : in std_logic_vector(%s)" % bounds)
-    assert ports == [("a", "in", 1), ("b", "in", "????")]
+    ports = read_ports(tmp_path, "b : in std_logic_vector(%s); a : in std_logic" % bounds)
+    assert ports == [("b", "in", "????"), ("a", "in", 1)]
 
 
-# As in C9.vhd.
-def test_resolution_function_before_the_type(tmp_path):
-    ports = read_ports(tmp_path, "p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)")
-    assert ports == [("p", "out", 1), ("v", "out", 4)]
+# The message says why, without calling the VHDL wrong.
+def test_message_of_a_width_drawn_as_unknown(tmp_path, capsys):
+    assert read_ports(tmp_path, "b : in std_logic_vector(t'range)") == [("b", "in", "????")]
+    assert capsys.readouterr().out == ("Port b: the width of std_logic_vector(t'range) is not computed, "
+                                       "so it is drawn as ????\n")
+
+
+# A range the reader does not read, which GHDL refuses, is said so.
+def test_message_of_a_range_not_read(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in STD_LOGIC_VECTOR range 7 downto 0; q : out std_logic")
+    assert ports == [("a", "in", "????"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port a: the range after STD_LOGIC_VECTOR is not read, so it is drawn as ????\n"
+
+
+# A vector without a range, as in T6.vhd: its width is set where the entity is used.
+def test_vector_without_a_range(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in unsigned; q : out STD_LOGIC_VECTOR")
+    assert ports == [("a", "in", "unsigned"), ("q", "out", "std_logic_vector")]
+    assert capsys.readouterr().out.splitlines() == [
+        "Port a: unsigned has no range, so it is labelled unsigned",
+        "Port q: STD_LOGIC_VECTOR has no range, so it is labelled std_logic_vector"]
+
+
+# The same, with a default value or "bus" after the type, and with its package.
+@pytest.mark.parametrize("subtype, label", [
+    ('std_logic_vector := "0000"', "std_logic_vector"),
+    ("std_logic_vector bus", "std_logic_vector"),
+    ("IEEE.NUMERIC_STD.UNSIGNED", "ieee.numeric_std.unsigned"),
+])
+def test_vector_without_a_range_followed(tmp_path, subtype, label):
+    assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", label), ("q", "out", 1)]
+
+
+# A range the reader does not read is not the lack of a range: it is drawn as ????.
+@pytest.mark.parametrize("subtype", ["std_logic_vector(7 downto 0", "std_logic_vector 7 downto 0",
+                                     "std_logic_vector range 7 downto 0"])
+def test_range_not_read(tmp_path, subtype):
+    assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", "????"), ("q", "out", 1)]
+
+
+# GHDL does not synthesise a port of these types: each is labelled with its type, with one line.
+def test_types_for_simulation(tmp_path, capsys):
+    ports = read_ports(tmp_path, "t : in time; r : in REAL; d : out std.standard.delay_length")
+    assert ports == [("t", "in", "time"), ("r", "in", "real"), ("d", "out", "std.standard.delay_length")]
+    assert capsys.readouterr().out.splitlines() == [
+        "Port t: time is not synthesisable, so it is drawn as a dashed line labelled time",
+        "Port r: REAL is not synthesisable, so it is drawn as a dashed line labelled real",
+        "Port d: std.standard.delay_length is not synthesisable, so it is drawn as a dashed line labelled "
+        "std.standard.delay_length"]
+
+
+# The template gets such a port labelled with its type, without the slash, dashed.
+def test_type_for_simulation_given_to_the_template(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (t : in time);\nend e;\n")
+    wire = Vhdl_reader(str(path), Options()).entity.inputs[0]
+    assert pdfdrawer.PdfDrawer.wire(wire) == {"name": "t", "label": "time", "bus": False, "dashed": True, "clk": False}
+
+
+# A vector of one element is a bus labelled 1; a type of one wire, with its package or not, is one wire.
+def test_vector_of_one_element_is_a_bus(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (v : in std_logic_vector(0 downto 0); w : in unsigned(N downto N);\n"
+                    "    a : in ieee.std_logic_1164.std_logic; b : in bit);\nend e;\n")
+    wires = [pdfdrawer.PdfDrawer.wire(wire) for wire in Vhdl_reader(str(path), Options()).entity.inputs]
+    assert [(wire["name"], wire["label"], wire["bus"]) for wire in wires] == [
+        ("v", "1", True), ("w", "1", True), ("a", None, False), ("b", None, False)]
+
+
+# An integer has the bits of its range, as synthesis encodes it; with a range of other bounds, its width is not known.
+@pytest.mark.parametrize("subtype, width", [
+    ("integer", 32), ("natural", 31), ("std.standard.positive", 31), ("integer range 0 to 64", 7),
+    ("natural range 7 downto 0", 3), ("INTEGER RANGE 0 TO 16#FF#", 8), ("integer range 0 to 3 := 0", 2),
+    ("natural range 0 to 0", 0), ("integer range 5 to 3", 0), ("integer range -128 to 127", 8),
+    ("INTEGER RANGE - 8 TO 7", 4), ("integer range-129 to 0", 9), ("natural range +0 to 7", 3),
+    ("integer range -N to N - 1", None),
+    ("integer range 1 to 2 ** (W)", None), ("natural range 0 to W - 1", None), ("natural range t'range", None),
+])
+def test_width_of_an_integer(tmp_path, subtype, width):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in %s; q : out std_logic);\nend;\n" % subtype)
+    assert Vhdl_reader(str(path), Options()).entity.inputs[0].width() == width
+
+
+# With negative bounds, in two's complement.
+@pytest.mark.parametrize("words, bits", [
+    (["-128", "to", "127"], 8), (["-1", "to", "0"], 1), (["0", "downto", "-8"], 4), (["-", "8", "to", "7"], 4),
+])
+def test_bits_of_a_range(words, bits):
+    assert wire_module.range_bits(words) == bits
+
+
+# A negative bound after "range" is not taken for the type.
+def test_real_with_a_negative_bound(tmp_path, capsys):
+    ports = read_ports(tmp_path, "r : in real range -1.0 to 1.0; q : out std_logic")
+    assert ports == [("r", "in", "real"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port r: real is not synthesisable, so it is drawn as a dashed line labelled real\n"
+
+
+def test_integer_of_unknown_width_is_drawn_as_unknown(tmp_path, capsys):
+    ports = read_ports(tmp_path, "w : in integer range 1 to 2 ** (W); q : out std_logic")
+    assert ports == [("w", "in", "????"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port w: the width of integer range 1 to 2 ** ( W ) is not computed, so it is drawn as ????\n"
+
+
+# The width alone, without the drawing: None when it is not known, and no message.
+def test_width_of_a_port(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; n : in natural; v : in unsigned(N-1 downto 0);\n"
+                    "    c : in std_logic_vector(t'range); u : in unsigned; r : in t_rec; t : in time);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [wire.width() for wire in entity.inputs] == [1, 31, "N", None, None, None, None]
+    assert capsys.readouterr().out == ""
+
+
+def test_first_port_of_a_type_of_the_project(tmp_path):
+    ports = read_ports(tmp_path, "r : in t_rec; q : out std_logic")
+    assert ports == [("r", "in", "t_rec"), ("q", "out", 1)]
+
+
+def test_linkage_port(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; vref : linkage std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, wire.dir) for wire in entity.linkages] == [("vref", "linkage")]
+
+
+# What follows the port clause in the entity is no port, as in E4.vhd and E5.vhd.
+@pytest.mark.parametrize("rest", [
+    "  constant DEPTH : integer := 4;\n  attribute keep : boolean;\n  attribute keep of q : signal is true;\n",
+    "begin\n  assert DEPTH > 0 report \"DEPTH must be positive\" severity failure;\n",
+], ids=["declarations", "statements"])
+def test_after_the_port_clause(tmp_path, rest):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic; q : out std_logic_vector(7 downto 0));\n" + rest + "end e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    ports = [(wire.name, wire.dir, wire.subtype()) for wire in entity.inputs + entity.outputs + entity.inouts]
+    assert ports == [("a", "in", "std_logic"), ("q", "out", "std_logic_vector(7 downto 0)")]
+
+
+def test_message_of_a_type_of_unknown_width(tmp_path, capsys):
+    assert read_ports(tmp_path, "d : in t_bytes(0 to 3)") == [("d", "in", "t_bytes")]
+    assert capsys.readouterr().out == "Port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
+
+
+# The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in
+# small letters.
+def test_label_of_an_extended_identifier(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in \\My T\\; b : in WORK.P.\\My T\\; c : in \\A\\\\B\\")
+    assert ports == [("a", "in", "\\My T\\"), ("b", "in", "work.p.\\My T\\"), ("c", "in", "\\A\\\\B\\")]
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "Port a: the width of \\My T\\ is not known, so it is labelled \\My T\\")
+
+
+# The other IEEE types, and a type written with its package.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in bit; b : in boolean", [("a", "in", 1), ("b", "in", 1)]),
+    ("a : in std_ulogic_vector(7 downto 0); b : in bit_vector(0 to 3)", [("a", "in", 8), ("b", "in", 4)]),
+    ("a : in u_unsigned(5 downto 0); b : in u_signed(5 downto 0)", [("a", "in", 6), ("b", "in", 6)]),
+    ("a : in x01; b : in ux01z; c : in unresolved_unsigned(7 downto 0); d : in u_sfixed(3 downto -4); "
+     "e : in boolean_vector(3 downto 0)",
+     [("a", "in", 1), ("b", "in", 1), ("c", "in", 8), ("d", "in", 8), ("e", "in", 4)]),
+    ("a : in sfixed(7 downto -8); b : in ufixed(-1 downto -8); c : in sfixed(N-1 downto -M)",
+     [("a", "in", 16), ("b", "in", 8), ("c", "in", "N+M")]),
+    ("a : in UFIXED(-8 TO -1)", [("a", "in", 8)]),
+    ("a : in ieee.std_logic_1164.std_logic; b : in ieee.numeric_std.unsigned(3 downto 0)",
+     [("a", "in", 1), ("b", "in", 4)]),
+], ids=["bit and boolean", "vectors", "numeric_std of 2008", "other names", "fixed point", "upper case", "package"])
+def test_ieee_types(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+# VHDL-2019 allows a ";" after the last port.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in std_logic;\nq : out std_logic;", [("a", "in", 1), ("q", "out", 1)]),
+    ("q : out std_logic_vector(7 downto 0); -- last", [("q", "out", 8)]),
+], ids=["bit", "vector and comment"])
+def test_semicolon_after_the_last_port(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+def test_semicolon_after_the_last_port_on_one_line(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is port (a : in std_logic;); end;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
+
+
+# A string, a character or an extended identifier can hold ";", "--" or spaces.
+@pytest.mark.parametrize("ports, expected", [
+    ('s : in string(1 to 3) := "a;b"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
+    ('s : in string(1 to 3) := "a"";"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
+    ("c : in character := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := character'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("s : in \\my t\\ := \\my t\\'(';'); q : out std_logic", [("s", "in", "\\my t\\"), ("q", "out", 1)]),
+    ("s : in boolean := true and';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
+    ("s : in boolean := TRUE AND';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
+    ("c : in character range ';' to';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character range';' to ';' := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character range'a' to 'z'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in t(character range';' to 'z'); q : out std_logic", [("c", "in", "t"), ("q", "out", 1)]),
+    ("c : in character := ';' when true else';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := ';' when';' = ';' else ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := my_to'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ('a : in std_logic_vector(1 downto 0) := "--";\nb : in std_logic', [("a", "in", 2), ("b", "in", 1)]),
+    ("\\data bus\\ : in std_logic_vector(7 downto 0)", [("\\data bus\\", "in", 8)]),
+    ("\\a\\\\b c\\ : in std_logic", [("\\a\\\\b c\\", "in", 1)]),
+], ids=["string", "doubled quote", "character", "qualified expression", "qualified by an extended identifier",
+    "after an operator", "after an operator in capitals", "after to", "after range", "after range, of letters",
+    "after range, in a constraint", "after else", "after when",
+    "qualified by a name that ends with to", "comment in a string", "extended identifier", "doubled backslash"])
+def test_literals(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+# A form feed, a vertical tab or a carriage return ends a comment, as a new line does.
+@pytest.mark.parametrize("end", ["\f", "\v", "\r"], ids=["form feed", "vertical tab", "carriage return"])
+def test_end_of_a_comment(tmp_path, end):
+    assert read_ports(tmp_path, "a : in std_logic; -- c%sq : out std_logic" % end) == [("a", "in", 1), ("q", "out", 1)]
+
+
+# VHDL-2008 comments, which can span lines and hold ";", "--" or a quote, as in L1.vhd.
+@pytest.mark.parametrize("ports, expected", [
+    ("a : in std_logic;\n/* b : in std_logic; */\nq : out std_logic", [("a", "in", 1), ("q", "out", 1)]),
+    ("a : in std_logic; /* b : in std_logic;\n-- c : in std_logic; \" */ q : out std_logic", [("a", "in", 1), ("q", "out", 1)]),
+    ("q : out/**/std_logic_vector(7 downto 0)", [("q", "out", 8)]),
+], ids=["port", "lines", "between two words"])
+def test_block_comments(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+# As in L2.vhd.
+def test_block_comment_before_the_entity(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("/* This entity is the top of the design */\nentity e is\n  port (a : in std_logic);\nend;\n")
+    assert Vhdl_reader(str(path), Options()).entity.name == "e"
+
+
+def test_extended_identifier_as_entity_name(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity \\top level\\ is\n  port (a : in std_logic);\nend;\n")
+    assert Vhdl_reader(str(path), Options()).entity.name == "\\top level\\"
+
+
+# A file in ISO 8859-1, the character set of the VHDL standard, or in UTF-8.
+@pytest.mark.parametrize("encoding", ["latin-1", "utf-8"])
+@pytest.mark.parametrize("text, name", [
+    ("-- Entrée\nentity e is\n  port (a : in std_logic);\nend;\n", "e"),
+    ("entity entité is\n  port (a : in std_logic);\nend;\n", "entité"),
+], ids=["comment", "identifier"])
+def test_encoding(tmp_path, text, name, encoding):
+    path = tmp_path / "e.vhd"
+    path.write_bytes(text.encode(encoding))
+    reader = Vhdl_reader(str(path), Options())
+    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
+
+
+# A byte order mark at the start of a UTF-8 file is not part of the text: the entity is read.
+def test_byte_order_mark(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_bytes(b"\xef\xbb\xbfentity e is\n  port (a : in std_logic);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == ("e", ["a"], "utf-8")
+
+
+# VHDL-2008 can write a resolution between parentheses before the type, as in T11.vhd. t_arr is an array of
+# std_ulogic_vector(7 downto 0).
+@pytest.mark.parametrize("port, subtype", [
+    ("a : in (resolved) std_ulogic_vector(7 downto 0)", "std_ulogic_vector(7 downto 0)"),
+    ("b : in ((resolved)) t_arr(0 to 3)", "t_arr(0 to 3)"),
+], ids=["vector", "array of vectors"])
+def test_resolution_between_parentheses(tmp_path, port, subtype):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (%s);\nend;\n" % port)
+    assert [wire.subtype() for wire in Vhdl_reader(str(path), Options()).entity.inputs] == [subtype]
+
+
+# A resolution with no type after it is not valid VHDL: the port and the next ones are still read.
+def test_resolution_without_a_type(tmp_path):
+    assert [port[0] for port in read_ports(tmp_path, "a : in (resolved); q : out std_logic")] == ["a", "q"]
+
+
+# As in C9.vhd. "range" and "bus" follow a type, and are not one.
+@pytest.mark.parametrize("ports, expected", [
+    ("p : out x_res STD_LOGIC; v : out x_res std_logic_vector(3 downto 0)", [("p", "out", 1), ("v", "out", 4)]),
+    ("p : out x_res bit; v : in x_res std_ulogic_vector(7 downto 0); r : in x_res t_rec",
+     [("v", "in", 8), ("r", "in", "t_rec"), ("p", "out", 1)]),
+    ("p : in \\my res\\ bit", [("p", "in", 1)]),
+    ("a : in natural range 0 to 7; b : in std_logic bus", [("a", "in", 3), ("b", "in", 1)]),
+], ids=["std_logic and std_logic_vector", "other types", "extended identifier", "range and bus"])
+def test_resolution_function_before_the_type(tmp_path, ports, expected):
+    assert read_ports(tmp_path, ports) == expected
+
+
+# A word of the name with "clk" or "clock" marks a clock, unless the word or a word after it says it is not the clock.
+# The type, the constraint and the default value do not count.
+@pytest.mark.parametrize("name, clock", [
+    ("clk", True), ("Clock", True), ("axiClk", True), ("clk_i", True), ("i_clk", True), ("aclk", True),
+    ("STABLE_CLOCK", True), ("clk125MHz", True), ("bitClkInv", True), ("refClk2Rst", False),
+    ("clkEn", False), ("clk_en", False), ("CLKEN", False), ("axiClkRst", False), ("qpllRefClkLost", False),
+    ("PLLREFCLKLOST", False), ("rxUsrClkActive", False), ("data", False),
+])
+def test_clock_mark_by_name(tmp_path, name, clock):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (%s : in std_logic; q : out std_logic);\nend;\n" % name)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs] == [(name, clock)]
+
+
+def test_clock_mark_not_by_type(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (s : in t_clk_sel; v : in std_logic_vector(clk_w-1 downto 0);\n"
+                    "        d : in std_logic := clk_x; q : out std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, pdfdrawer.is_clock(wire)) for wire in entity.inputs] == [("s", False), ("v", False), ("d", False)]
+
+
+# The reader glues a sign to a parenthesis, as in ")-1": the constraint still ends at its own ")".
+def test_constraint_with_a_function_call(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in std_logic_vector(log2ceil(N)-1 downto 0); q : out std_logic);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [wire.subtype() for wire in entity.inputs] == ["std_logic_vector(log2ceil ( N )-1 downto 0)"]
+
+
+# A port can take the subtype of a generic constant, as in T14.vhd: its width is that of the constant. A generic type
+# or subprogram is not a constant, nor are the parameters of a subprogram, and a name that is not a generic keeps its
+# label.
+def test_subtype_of_a_generic(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (type T; constant W : positive range 1 to 32 := 8;\n"
+                    "           \\Big G\\ : std_logic_vector(W-1 downto 0);\n"
+                    "           impure function f (x : T; w : bit) return T; a, b : bit_vector(0 to 3) := \"0000\";\n"
+                    "           function \"<\" (x, a : T) return boolean;\n"
+                    "           s : string := \"a;b:c\"; u : \\my t\\ := 0);\n"
+                    "  port (p : in \\Big G\\'subtype; q : out A'SUBTYPE; r : out w'subtype; v : out s'subtype;\n"
+                    "        y : out u'subtype; z : out k'subtype);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    assert sorted(reader.generics) == ["\\Big G\\", "a", "b", "s", "u", "w"]
+    assert [(wire.name, wire.width(), pdfdrawer.label(wire)) for wire in reader.entity.ports] == [
+        ("p", "W", "W"), ("q", 4, 4), ("r", 6, 6), ("v", None, "s'subtype"), ("y", None, "u'subtype"),
+        ("z", None, "k'subtype")]
+
+
+# A port that takes the subtype of a generic of one wire is drawn as one wire, and of a type of simulation as a dashed
+# line, as a port of that type.
+def test_subtype_of_a_generic_is_drawn_as_its_type(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (c : std_logic := '0'; t : time := 1 ns; v : bit_vector(0 to 0));\n"
+                    "  port (x : out c'subtype; y : out t'subtype; z : out v'subtype);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    drawn = [pdfdrawer.PdfDrawer.wire(wire) for wire in entity.ports]
+    assert [(port["name"], port["label"], port["bus"], port["dashed"]) for port in drawn] == [
+        ("x", None, False, False), ("y", "t'subtype", False, True), ("z", "1", True, False)]
+
+
+# A generic that is not valid VHDL, without a subtype or of another mode than in, does not stop the reader.
+def test_generic_without_a_subtype(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (g : in; h : ; k; m : inout; n : out bit; o : buffer; p : linkage);\n"
+                    "  port (a : in std_logic; d : out g'subtype; e : out n'subtype);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, wire.width()) for wire in entity.ports] == [("a", 1), ("d", None), ("e", None)]
+
+
+# VHDL-2008 can constrain the elements of an array after its index, at each level, as in g08.vhd: every level is
+# read, and a default value is not one. The label stays the name of the type.
+def test_constraint_of_the_elements(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in t_arr(0 to 3)(7 downto 0); b : in t_arr(open)(N-1 downto 0);\n"
+                    "        c : in t_cube(0 to 1)(0 to 3)(7 downto 0) := (others => (others => x\"00\"));\n"
+                    "        d : in t_arr(0 to 3) := (others => (others => '0')));\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.subtype(), pdfdrawer.label(wire)) for wire in entity.inputs] == [
+        ("t_arr(0 to 3)(7 downto 0)", "t_arr"), ("t_arr(open)(N-1 downto 0)", "t_arr"),
+        ("t_cube(0 to 1)(0 to 3)(7 downto 0)", "t_cube"), ("t_arr(0 to 3)", "t_arr")]
+    message = "Port a: the width of t_arr(0 to 3)(7 downto 0) is not known, so it is labelled t_arr"
+    assert message in capsys.readouterr().out

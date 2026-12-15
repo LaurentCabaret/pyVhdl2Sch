@@ -4,9 +4,21 @@
 import os
 import re
 from pyvhdl2sch.vhdl_objects.entity import Entity
-from pyvhdl2sch.vhdl_objects.wire import Wire
+from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
 from pyvhdl2sch.vhdl_objects.library import Library
 from pyvhdl2sch.tools.options import Options
+
+# The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
+# begins a character.
+BEFORE_A_CHARACTER = ("abs", "and", "downto", "else", "mod", "nand", "nor", "not", "or", "range", "rem", "rol", "ror",
+                      "sla", "sll", "sra", "srl", "to", "when", "xnor", "xor")
+# A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
+# A comment ends at the end of the line, which a vertical tab or a form feed also marks; Python already reads a
+# carriage return as a new line.
+# The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0'); after one of these
+# reserved words, it begins a character, as in true and';', range'a' to'z' or ';' when b else';'.
+LEXEMES = re.compile(r'--[^\n\v\f]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|\'(?:(?<![\w)\]\\]\')|%s).\''
+                     % "|".join(r"(?<=\b%s')" % word for word in BEFORE_A_CHARACTER), re.IGNORECASE)
 
 
 class Vhdl_reader:
@@ -19,77 +31,36 @@ class Vhdl_reader:
         self.state = "start_parsing"
         self.lib_part = ""
         self.entity_part = ""
+        # The declaration of the entity, its ";" kept as words, up to the ";" before its first word "end".
+        self.header_part = ""
+        # The generic constants of the entity, by name, whose subtype a port can take.
+        self.generics = {}
 
         self.long_file_name = filename
         self.extract_file_name(self.long_file_name)
 
-        self.file = None
         self.entity = None
 
-        self.nb_wires = 0
-
-        self.wire_upper_val = 0
-        self.wire_lower_val = 0
-
-        self.open_file()
         self.entity = Entity()
+        self.other_entities = []
         self.parse_vhdl_file()
+        self.parse_generics()
         self.parse_entity_part()
+        if self.other_entities:
+            print("Only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
 
 
 
         if options.verbose is True:
             self.verbose()
-        self.close_file()
-
-    def set_to_32(self, nope):
-        self.nb_wires = 32
-        self.wire_upper_val = 31
-        self.wire_lower_val = 0
-        self.to = True
-
-    def set_to_1(self, nope):
-        self.nb_wires = 1
-        self.to = True
-
-    def set_to_n(self, vhdl_wire_words):
-        upper_val = 0
-        lower_val = 0
-        bus_direction = vhdl_wire_words[6].lower()
-        bus_description = vhdl_wire_words[5:8]
-        if bus_direction == "downto":
-            up = False
-            upper_val = bus_description[0]
-            lower_val = bus_description[2]
-            try:  # if upper_val and lower_val are integers
-                self.nb_wires = int(upper_val) - int(lower_val) + 1
-            except:
-                self.nb_wires = self.compute_wire_number(
-                    upper_val, lower_val)
-
-        elif bus_direction == "to":
-            up = True
-            upper_val = bus_description[2]
-            lower_val = bus_description[0]
-            try:  # if upper_val and lower_val are integers
-                self.nb_wires = int(upper_val) - int(lower_val) + 1
-            except:
-                self.nb_wires = self.compute_wire_number(
-                    upper_val, lower_val)
-        else:
-            raise ValueError("Unsupported range: %s" % " ".join(bus_description))
-
-        self.wire_upper_val = upper_val
-        self.wire_lower_val = lower_val
-        self.to = up
 
     def extract_file_name(self, long_file_name):
         self.filename = long_file_name.split("/")[-1]
 
     def parse_vhdl_file(self):
         vhdl_part = ""
-        for raw_line in self.file:
-            # remove comemnts and add spaces around some symbols
+        for raw_line in self.hide_literals(self.read_file()).split("\n"):
+            # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
             # put all the file on one line
             vhdl_part = vhdl_part + raw_line
@@ -115,9 +86,13 @@ class Vhdl_reader:
                         # ok we just found the start of the entity so locate
                         # entity name
                         locate_entity = clean_words.index("entity")
-                        self.entity.set_name(real_words[locate_entity + 1])
+                        self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
+                        self.header_part = " ".join(real_words[locate_entity:]) + " ; "
                         # and look for port definitions
                         self.state = "parse_entity"
+                        # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
+                        if clean_words[locate_entity + 3:locate_entity + 4] in (["end"], ["begin"]):
+                            self.state = "after_entity"
 
                         # if port definition is just after entity (eg no
                         # Generic)
@@ -136,6 +111,56 @@ class Vhdl_reader:
                         self.state = "after_entity"
                     else:
                         self.entity_part += raw_line + "\n"
+                        self.header_part += raw_line + " ; "
+                elif self.state == "after_entity":
+                    for i in range(len(clean_words) - 2):
+                        if clean_words[i] == "entity" and clean_words[i + 2] == "is":
+                            self.other_entities.append(self.show_literals(real_words[i + 1]))
+
+    def parse_generics(self):
+        """
+        Reads the generic constants of the entity, as g : std_logic_vector(7 downto 0) := x"00", whose subtype a port
+        can take, as in d : out g'subtype. A generic type, subprogram or package is not read.
+        """
+        words = self.header_part.split()
+        lower = [word.lower() for word in words]
+        if "generic" not in lower:
+            return
+        clause = self.constraint(words[lower.index("generic") + 1:])
+        if clause is None:
+            return
+        # The declarations are cut at the ";" outside parentheses: a ";" inside them parts the parameters of a
+        # generic subprogram.
+        declarations, depth = [""], 0
+        for word in clause:
+            depth += word.count("(") - word.count(")")
+            if word == ";" and depth == 0:
+                declarations.append("")
+            else:
+                declarations[-1] += word + " "
+        for declaration in declarations:
+            first = declaration.split()[:1]
+            if first and first[0].lower() in ("type", "function", "procedure", "impure", "pure", "package"):
+                continue
+            names, colon, subtype = declaration.partition(":")
+            names = names.split()
+            if names[:1] and names[0].lower() == "constant":
+                names = names[1:]
+            words = subtype.split()
+            if words[:1] and words[0].lower() == "in":
+                words = words[1:]
+            # A declaration without a subtype after ":", or of another mode than in, is not valid VHDL.
+            if (not colon or not words or words[0].lower() in ("out", "inout", "buffer", "linkage")
+                    or not (self.is_name(self.show_literals(words[0])) or words[0] == "(")):
+                continue
+            for name in " ".join(names).split(","):
+                if len(name.split()) == 1:
+                    wire = self.read_declaration(name + " : " + subtype)[0]
+                    self.generics[self.key(wire.name)] = wire
+
+    def key(self, name):
+        """name as VHDL compares it: a basic identifier without its case, an extended identifier as written."""
+        return name if name.startswith("\\") else name.lower()
 
     def parse_entity_part(self):
         state = "start_parsing"
@@ -147,17 +172,38 @@ class Vhdl_reader:
                 if "port" in clean_words:
                     state = "parse_port"
                     raw_line = self.remove_port_from_text(raw_line)
+                    depth = 1
 
             if state == "parse_port":
                 clean_words = self.clean_line(raw_line).split()
+                # The clause ends at the ")" of "port (": a constant or an assertion after it is no port. This
+                # ")" can also come alone, after the ";" that VHDL-2019 allows after the last port.
+                for i, word in enumerate(clean_words):
+                    depth += word.count("(") - word.count(")")
+                    if depth == 0:
+                        clean_words, state = clean_words[:i], "after_port"
+                        break
+                raw_line = " ".join(clean_words)
 
-                if len(clean_words) == 0:
-                    continue
-                if clean_words[0].lower() == "signal":
-                    raw_line = self.remove_signal_from_text(raw_line)
-                names, colon, declaration = raw_line.partition(":")
-                for name in names.split(","):
-                    self.extract_wire(name + " " + colon + declaration)
+                if len(clean_words) > 0:
+                    if clean_words[0].lower() == "signal":
+                        raw_line = self.remove_signal_from_text(raw_line)
+                    names, colon, declaration = raw_line.partition(":")
+                    # The names are followed by ":", and not by the ":" of ":=", which clean_line cuts as ": =", the
+                    # "=" glued to the value or not: "a, b in bit" lacks it, which VHDL refuses.
+                    if not colon or declaration.lstrip().startswith("="):
+                        print('%s: ":" is expected after the names, so it is not read as a port'
+                              % self.show_literals(" ".join(raw_line.split())).replace(": =", ":="))
+                    else:
+                        for name in names.split(","):
+                            # A name is one word: "a b : in bit" lacks a comma, which VHDL refuses.
+                            if len(name.split()) > 1:
+                                print('%s: one name is expected before ":", so it is not read as a port'
+                                      % " ".join(self.show_literals(word) for word in name.split()))
+                                continue
+                            self.extract_wire(name + " " + colon + declaration)
+                if state == "after_port":
+                    break
 
         pass
 
@@ -172,106 +218,113 @@ class Vhdl_reader:
 
     def extract_wire(self, vhdl_wire_line):
         """
-        Extract a wire details from a line of VHDL code
+        Extract a port from a line of VHDL code: its name, mode, resolution, type and constraint, as written
         """
-        upper_val = 0
-        lower_val = 0
-        up = False
-        wire_property = self.wire_is_a_clock(vhdl_wire_line)
+        wire, mode = self.read_declaration(vhdl_wire_line)
+        if mode == "in":
+            self.entity.add_input(wire)
 
-        vhdl_wire_words = vhdl_wire_line.split()
+        if mode == "out" or mode == "buffer":
+            self.entity.add_output(wire, mode)
+
+        if mode == "inout":
+            self.entity.add_inout(wire)
+
+        if mode == "linkage":
+            self.entity.add_linkage(wire)
+
+    def read_declaration(self, vhdl_wire_line):
+        """
+        The Wire of a port or a generic constant declared in a line of VHDL code, "name : mode subtype", and its mode,
+        in small letters: "in" when the line has none.
+        """
+        vhdl_wire_words = [self.show_literals(word) for word in vhdl_wire_line.split()]
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
+        resolution = None
+        # A resolution function can come before the type, as in "p : out x_res std_logic": two names then follow
+        # each other, since a type is followed only by "(", "range", "bus", ":=" or nothing.
+        if len(vhdl_wire_words) > 4 and self.is_name(vhdl_wire_words[3]) and self.is_name(vhdl_wire_words[4]):
+            resolution = vhdl_wire_words.pop(3)
+        # So can a resolution between parentheses, from VHDL-2008, as in "a : in (resolved) std_ulogic_vector".
+        elements = self.constraint(vhdl_wire_words[3:])
+        if elements is not None and len(vhdl_wire_words) > 5 + len(elements):
+            resolution = "(%s)" % " ".join(elements)
+            del vhdl_wire_words[3:5 + len(elements)]
+        after_type = vhdl_wire_words[4:]
+        constraint = self.constraint(after_type)
+        # The elements of an array can be constrained after it, at each level, as in t_arr(0 to 3)(7 downto 0).
+        element_constraints = []
+        rest = after_type[len(constraint) + 2:] if constraint is not None else []
+        level = self.constraint(rest)
+        while level is not None:
+            element_constraints.append(level)
+            rest = rest[len(level) + 2:]
+            level = self.constraint(rest)
+        # An integer can have a range, as "natural range 0 to 7", up to ":=", cut as ": =", "bus" or the end.
+        integer_range = None
+        type_name = vhdl_wire_words[3].lower().rsplit(".", 1)[-1]
+        if type_name in INTEGERS and after_type[:1] and after_type[0].lower() == "range":
+            ends = [i for i, word in enumerate(after_type) if word.lower() in (":", "bus")]
+            integer_range = after_type[1:ends[0] if ends else len(after_type)]
+        # Without a constraint, the type is followed by ":=", cut as ": =", by "bus" or by nothing. Other words, as
+        # "range 7 downto 0" after a vector or a "(" never closed, are a range the reader does not read.
+        range_unread = (constraint is None and integer_range is None and len(after_type) > 0
+                        and after_type[0].lower() not in (":", "bus"))
+        wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread, integer_range,
+                    element_constraints)
+        # The type can be the subtype of a generic constant, as in d : out g'subtype.
+        prefix, tick, attribute = vhdl_wire_words[3].rpartition("'")
+        if tick and attribute.lower() == "subtype":
+            wire.subtype_of = self.generics.get(self.key(prefix))
+        return wire, vhdl_wire_words[2].lower()
 
-        self.wire_types = {
-            "integer": self.set_to_32,
-            "natural": self.set_to_32,
-            "positive": self.set_to_32,
-            "std_logic": self.set_to_1,
-            "std_ulogic": self.set_to_1,
-            "std_logic_vector": self.set_to_n,
-            "unsigned": self.set_to_n,
-            "signed": self.set_to_n,
-        }
-        # A resolution function can come before the type, as in "p : out x_res std_logic".
-        if len(vhdl_wire_words) > 4 and vhdl_wire_words[4].lower() in self.wire_types:
-            del vhdl_wire_words[3]
-        wire_type = vhdl_wire_words[3].lower()
-
-        keys = sorted(self.wire_types.keys())
-
-        if wire_type in keys:
-            try:
-                self.wire_types[wire_type](vhdl_wire_words)
-            except:
-                self.nb_wires = "????"
-                print("!!!!!! Your entity is not well formated. Please check it !!!!!")
-                print(("guilty sentence: %s" % vhdl_wire_words))
-        else:
-            self.nb_wires = wire_type
-            print(wire_type)
-            print("Warning - a special port type is used or your entity is not well formated.")
-            print("by default I used your type name as a wire name")
-            print("Here is the official supported type list :")
-            for key in sorted(self.wire_types.keys()):
-                print(("- " + key))
-
-        mode = vhdl_wire_words[2].lower()
-        if mode == "in":
-            self.entity.add_input(Wire(vhdl_wire_words[0],
-                                       self.nb_wires,
-                                       wire_property,
-                                       vhdl_wire_words[2].upper(),
-                                       vhdl_wire_words[3].upper(),
-                                       self.wire_upper_val,
-                                       self.wire_lower_val,
-                                       self.to))
-
-        if mode == "out" or mode == "buffer":
-            self.entity.add_output(Wire(vhdl_wire_words[0],
-                                        self.nb_wires,
-                                        wire_property,
-                                        vhdl_wire_words[2].upper(),
-                                        vhdl_wire_words[3].upper(),
-                                        self.wire_upper_val,
-                                        self.wire_lower_val,
-                                        self.to))
-
-        if mode == "inout":
-            self.entity.add_inout(Wire(vhdl_wire_words[0], self.nb_wires, wire_property, vhdl_wire_words[
-                                  2].upper(), vhdl_wire_words[3].upper(), self.wire_upper_val, self.wire_lower_val, up))
-
-    def wire_is_a_clock(self, vhdl_line):
+    def is_name(self, word):
         """
-        Check if clk is present in the line.
-        Should be improved with a joint Entity/Structure analisys
+        True when word is a name, as of a type or a function: it begins with a letter or is an extended identifier,
+        and is not "range" or "bus", which can follow a type.
         """
-        if "clk" in vhdl_line.lower():
-            wire_property = "clk"
-        else:
-            wire_property = "classic"
-        return wire_property
+        return (word[:1].isalpha() or word[:1] == "\\") and word.lower() not in ("range", "bus")
 
-    def compute_wire_number(self, up, low):
-        """up - low + 1, for bounds that add and subtract integers and other terms, as N/2+M-1."""
-        coefficients = {}
-        for sign, bound in ((1, up), (-1, low), (1, "1")):
-            for minus, term in re.findall(r"(-?)([^+-]+)", bound):
-                value = -sign if minus else sign
-                if term.isdigit():
-                    term, value = "", value * int(term)
-                coefficients[term] = coefficients.get(term, 0) + value
-        width = ""
-        for term, value in coefficients.items():
-            if term:
-                width += (("-" if value < 0 else "+") + term) * abs(value)
-            elif value:
-                width += "%+d" % value
-        return width.lstrip("+")
+    def constraint(self, words):
+        """
+        The words between the "(" that starts words and its ")", or None when words does not start with "("
+        or this ")" is missing.
+        """
+        if words[:1] != ["("]:
+            return None
+        depth = 0
+        for i, word in enumerate(words):
+            # clean_line can glue a parenthesis to a sign, as in ")-1".
+            depth += word.count("(") - word.count(")")
+            if depth == 0:
+                return words[1:i]
+        return None
+
+    def hide_literals(self, text):
+        """
+        text without its comments, and with its strings, characters and extended identifiers hidden in
+        self.literals: each one is replaced by its number in the list, between two NUL characters.
+        """
+        self.literals = []
+
+        def hide(match):
+            if match.group().startswith("--"):
+                return ""
+            # A comment between two words keeps them apart.
+            if match.group().startswith("/*"):
+                return " "
+            self.literals.append(match.group())
+            return "\0%d\0" % (len(self.literals) - 1)
+        return LEXEMES.sub(hide, text)
+
+    def show_literals(self, word):
+        """word with the literals that hide_literals hid in it."""
+        return re.sub("\0([0-9]+)\0", lambda match: self.literals[int(match.group(1))], word)
 
     def clean_line(self, text):
-        clean_line = self.remove_comment(text)
+        clean_line = " ".join(text.split()) + " "
         clean_line = clean_line.replace(':', ' : ')
         clean_line = clean_line.replace('(', ' ( ')
         clean_line = clean_line.replace(')', ' ) ')
@@ -281,13 +334,9 @@ class Vhdl_reader:
         clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
-        return clean_line
-
-    def remove_comment(self, text):
-        words = text.split("--")[0].split()
-        clean_line = ""
-        for i in range(0, len(words)):
-            clean_line += words[i] + " "
+        # A bound glued to the word before it, by its sign as in "(-1 downto -8)" or "range -128 to 127", or as a
+        # character hidden by hide_literals, as in "range'a' to'z'", is set apart from that word.
+        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto|\brange)([-+\0])", r"\1 \2", clean_line)
         return clean_line
 
     def verbose(self):
@@ -305,12 +354,22 @@ class Vhdl_reader:
         for i in range(0, len(self.entity.inouts)):
             self.entity.inouts[i].verbose()
 
+        print("%d linkages" % len(self.entity.linkages))
+        for wire in self.entity.linkages:
+            wire.verbose()
+
         pass
 
-    def open_file(self):
-        self.file = open(self.long_file_name, "r")
-        pass
-
-    def close_file(self):
-        self.file.close()
-        pass
+    def read_file(self):
+        """
+        The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
+        self.encoding, the one that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text.
+        """
+        self.encoding = "utf-8"
+        try:
+            with open(self.long_file_name, encoding=self.encoding) as file:
+                return file.read().removeprefix("\ufeff")
+        except UnicodeDecodeError:
+            self.encoding = "latin-1"
+            with open(self.long_file_name, encoding=self.encoding) as file:
+                return file.read()

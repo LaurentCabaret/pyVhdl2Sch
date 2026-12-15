@@ -1,7 +1,10 @@
+import json
 import re
 import shutil
 import struct
 import subprocess
+import tomllib
+import zlib
 from pathlib import Path
 
 import pytest
@@ -25,6 +28,19 @@ def png_size(png):
     return struct.unpack(">II", png.read_bytes()[16:24])
 
 
+def png_first_pixel(png):
+    """The first pixel of a PNG, as its bytes: whatever the filter of its row, the first pixel is written as is."""
+    data, idat, i = png.read_bytes(), b"", 8
+    while i < len(data):
+        length, kind = struct.unpack(">I4s", data[i:i + 8])
+        if kind == b"IDAT":
+            idat += data[i + 8:i + 8 + length]
+        i += 12 + length
+    # 8 bits per sample; colour type 6: red, green, blue and alpha.
+    assert data[24:26] == bytes([8, 6])
+    return tuple(zlib.decompress(idat)[1:5])
+
+
 def write_tall_entity(folder):
     """Write tall.vhd, an entity with 201 ports, in folder."""
     ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
@@ -40,11 +56,10 @@ def test_schematic_of_a_dashed_file_name(tmp_path, path):
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
-def test_testbench_of_a_dashed_file_name(tmp_path):
-    shutil.copy(DEMO, tmp_path / "uart-rx.vhd")
-    result = run("pyV2TB.py", "uart-rx.vhd", cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / "tb_InputGate.vhd").is_file(), result.stdout + result.stderr
+def test_only_pyV2S_is_installed():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert project["project"]["scripts"] == {"pyV2S": "pyV2S:main"}
+    assert project["tool"]["setuptools"]["py-modules"] == ["pyV2S"]
 
 
 def test_demo_from_any_folder(tmp_path):
@@ -77,29 +92,48 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
     assert warning in result.stdout
 
 
-@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
-def test_no_file_is_a_usage_error(tmp_path, script):
-    result = run(script, "-v", cwd=tmp_path)
+def test_linkage_port_is_drawn_as_an_inout(tmp_path):
+    for mode in ("linkage", "inout"):
+        (tmp_path / mode).mkdir()
+        (tmp_path / mode / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : %s std_logic);\nend;\n" % mode)
+        result = run("pyV2S.py", "-ftsvg", "e.vhd", cwd=tmp_path / mode)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout == "The schematic was generated and named : e.svg\n"
+    assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
+
+
+def test_no_file_is_a_usage_error(tmp_path):
+    result = run("pyV2S.py", "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
     assert result.stdout.startswith("No vhdl file given\n")
     assert "Usage" in result.stdout
 
 
-@pytest.mark.parametrize("script", ["pyV2S.py", "pyV2TB.py"])
 @pytest.mark.parametrize("path", ["absent.vhd", "rtl"])
-def test_unreadable_file_is_reported(tmp_path, script, path):
+def test_unreadable_file_is_reported(tmp_path, path):
     (tmp_path / "rtl").mkdir()
-    result = run(script, path, cwd=tmp_path)
+    result = run("pyV2S.py", path, cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "'%s'" % path in result.stdout
     assert "Traceback" not in result.stderr
 
 
-@pytest.mark.parametrize("script, output", [("pyV2S.py", "InputGate.pdf"), ("pyV2TB.py", "tb_InputGate.vhd")])
-def test_files_after_an_unreadable_one_are_processed(tmp_path, script, output):
-    result = run(script, "absent.vhd", str(DEMO), cwd=tmp_path)
+def test_files_after_an_unreadable_one_are_processed(tmp_path):
+    result = run("pyV2S.py", "absent.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert (tmp_path / output).is_file(), result.stdout + result.stderr
+    assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
+
+
+# An output that cannot be written, here because a folder has its name, is reported; the next file is processed.
+@pytest.mark.parametrize("fmt", ["svg", "json"])
+def test_output_that_cannot_be_written(tmp_path, fmt):
+    (tmp_path / ("InputGate." + fmt)).mkdir()
+    (tmp_path / "b.vhd").write_text("entity b is\n  port (a : in std_logic);\nend b;\n")
+    result = run("pyV2S.py", "-ft" + fmt, str(DEMO), "b.vhd", cwd=tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert re.search(r"InputGate\.%s is not written: Is a directory" % fmt, result.stdout), result.stdout
+    assert "Traceback" not in result.stderr
+    assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
 
 
 # At -w400, tall.vhd is about 9050 pixels tall.
@@ -109,6 +143,15 @@ def test_png_up_to_10000_pixels_tall(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     width, height = png_size(tmp_path / "tall.png")
     assert width == 400 and 9000 < height <= 10000
+
+
+# Without -bg, the background of a PNG is white and opaque, as -h says.
+def test_png_background_is_white_by_default(tmp_path):
+    result = run("pyV2S.py", "-ftpng", str(DEMO), cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert png_first_pixel(tmp_path / "InputGate.png") == (255, 255, 255, 255)
+    usage = run("pyV2S.py", "-h", cwd=tmp_path).stdout
+    assert "-bg : background color, white by default" in usage and "transparent" not in usage
 
 
 def test_png_has_the_requested_width(tmp_path):
@@ -144,6 +187,61 @@ def test_png_of_10001_pixels_is_refused(tmp_path):
     assert result.returncode == 1, result.stdout + result.stderr
     assert "limit.png would be 10001 pixels tall, more than 10000" in result.stdout
     assert not (tmp_path / "limit.png").exists()
+
+
+# A port of a type for simulation is one dashed line, without the bus slash: here, two dashed lines and the slash of d,
+# all in the -fg color.
+def test_types_for_simulation_are_dashed(tmp_path):
+    ports = "t : in time; d : in bit_vector(7 downto 0); r : out real"
+    (tmp_path / "sim.vhd").write_text("entity sim is\n  port (%s);\nend sim;\n" % ports)
+    result = run("pyV2S.py", "-ftsvg", "-fgred", "sim.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "sim.svg").read_text()
+    assert svg.count("stroke-dasharray") == 2
+    assert svg.count('d="M 0 0l -6 6"') == 1
+    assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
+
+
+# Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port, the
+# constraint of the elements, the order of the file.
+def test_json_of_the_ports(tmp_path):
+    ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
+             "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
+             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH; t : in t_arr(0 to 3)(7 downto 0)")
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
+    result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "The JSON was generated and named : e.json\n"
+    assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
+        "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
+        {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
+         "width": 1},
+        {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "element_constraints": [],
+         "width": "N"},
+        {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "element_constraints": [], "width": None},
+        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "element_constraints": [],
+         "width": 8},
+        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "element_constraints": [],
+         "width": 1},
+        {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "element_constraints": [], "width": 31},
+        {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "element_constraints": [],
+         "width": 8},
+        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "element_constraints": [],
+         "width": None},
+        {"name": "t", "mode": "in", "type": "t_arr", "constraint": "0 to 3", "element_constraints": ["7 downto 0"],
+         "width": None}]}
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
+
+
+# A file without an entity, as a package, gives no file and no error; the files after it are drawn.
+@pytest.mark.parametrize("fmt", ["-ftsvg", "-ftjson"])
+def test_file_without_an_entity(tmp_path, fmt):
+    (tmp_path / "p.vhd").write_text("package p is\n  constant N : natural := 8;\nend package;\n")
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
+    result = run("pyV2S.py", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[0] == "No entity in p.vhd: nothing is written"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt[3:], "e.vhd", "p.vhd"]
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.

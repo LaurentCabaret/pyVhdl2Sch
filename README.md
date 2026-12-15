@@ -10,7 +10,7 @@ The CI tests pyVhdl2Sch on Ubuntu 24.04 and 26.04, and on macOS 15 and 26 on App
 
 pyVhdl2Sch needs Python 3.11 or later. pip installs what it needs with it: Typst and colour.
 
-To use pyV2S and pyV2TB from any folder, install them with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
+To use pyV2S from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
     git clone https://github.com/LaurentCabaret/pyVhdl2Sch.git
     cd pyVhdl2Sch
@@ -35,7 +35,9 @@ or, once installed with pipx, from any folder:
 
     pyV2S myVhdlfile.vhd
 
-pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. Without any argument, pyV2S draws a demo entity.
+pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, pyV2S draws a demo entity.
+
+pyV2S knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and pyV2S says so.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.
 
@@ -50,18 +52,13 @@ Options
     * `-ftpdf` : pdf (default)
     * `-ftpng` : png
     * `-ftsvg` : svg
+    * `-ftjson` : json, the entity and its ports, without the drawing. Its format is version 0.0, which will change.
   * `-w<width>` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
     * example `-w1000`
 
 Example:
 
     ./pyV2S.py -v -ftpng -w1000 -fgred -bgblue myVhdlfile.vhd
-
-Test bench
-----------
-pyV2TB writes a test bench for the entity of each file, named `tb_myEntity.vhd`, in the current folder:
-
-    ./pyV2TB.py myVhdlfile.vhd
 
 Tests
 =====
