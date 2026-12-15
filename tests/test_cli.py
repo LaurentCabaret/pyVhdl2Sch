@@ -180,25 +180,33 @@ def test_types_for_simulation_are_dashed(tmp_path):
 
 
 # Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port, the
-# order of the file.
+# constraint of the elements, the order of the file.
 def test_json_of_the_ports(tmp_path):
     ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
              "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
-             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH")
+             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH; t : in t_arr(0 to 3)(7 downto 0)")
     (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
     result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == "The JSON was generated and named : e.json\n"
     assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
         "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
-        {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "width": 1},
-        {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "width": "N"},
-        {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "width": None},
-        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
-        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "width": 1},
-        {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "width": 31},
-        {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "width": 8},
-        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "width": None}]}
+        {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
+         "width": 1},
+        {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "element_constraints": [],
+         "width": "N"},
+        {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "element_constraints": [], "width": None},
+        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "element_constraints": [],
+         "width": 8},
+        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "element_constraints": [],
+         "width": 1},
+        {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "element_constraints": [], "width": 31},
+        {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "element_constraints": [],
+         "width": 8},
+        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "element_constraints": [],
+         "width": None},
+        {"name": "t", "mode": "in", "type": "t_arr", "constraint": "0 to 3", "element_constraints": ["7 downto 0"],
+         "width": None}]}
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 
 
