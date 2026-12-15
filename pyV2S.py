@@ -30,6 +30,11 @@ def main():
             status = 1
             continue
 
+        # A file without an entity, as a package: nothing to write, and no error.
+        if reader.entity.name is None:
+            print("No entity in %s: nothing is written" % filename)
+            continue
+
         options.filename = "%s." % reader.entity.name + "%s" % options.format
         if options.format.lower() == "json":
             write_json(options.filename, reader.entity)

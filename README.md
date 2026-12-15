@@ -35,7 +35,7 @@ or, once installed with pipx, from any folder:
 
     pyV2S myVhdlfile.vhd
 
-pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. Without any argument, pyV2S draws a demo entity.
+pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, pyV2S draws a demo entity.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.
 

@@ -196,6 +196,17 @@ def test_json_of_the_ports(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 
 
+# A file without an entity, as a package, gives no file and no error; the files after it are drawn.
+@pytest.mark.parametrize("fmt", ["-ftsvg", "-ftjson"])
+def test_file_without_an_entity(tmp_path, fmt):
+    (tmp_path / "p.vhd").write_text("package p is\n  constant N : natural := 8;\nend package;\n")
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
+    result = run("pyV2S.py", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[0] == "No entity in p.vhd: nothing is written"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt[3:], "e.vhd", "p.vhd"]
+
+
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
 def test_names_are_drawn_as_text(tmp_path):
     ports = "    #x : in std_logic;\n    a*b_ : in std_logic;\n    $c : out std_logic;\n    @d : out std_logic\n"
