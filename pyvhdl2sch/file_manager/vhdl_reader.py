@@ -277,12 +277,12 @@ class Vhdl_reader:
     def read_file(self):
         """
         The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
-        self.encoding, the one that decoded it.
+        self.encoding, the one that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text.
         """
         self.encoding = "utf-8"
         try:
             with open(self.long_file_name, encoding=self.encoding) as file:
-                return file.read()
+                return file.read().removeprefix("\ufeff")
         except UnicodeDecodeError:
             self.encoding = "latin-1"
             with open(self.long_file_name, encoding=self.encoding) as file:

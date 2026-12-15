@@ -412,6 +412,14 @@ def test_encoding(tmp_path, text, name, encoding):
     assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
 
 
+# A byte order mark at the start of a UTF-8 file is not part of the text: the entity is read.
+def test_byte_order_mark(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_bytes(b"\xef\xbb\xbfentity e is\n  port (a : in std_logic);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == ("e", ["a"], "utf-8")
+
+
 # VHDL-2008 can write a resolution between parentheses before the type, as in T11.vhd. t_arr is an array of
 # std_ulogic_vector(7 downto 0).
 @pytest.mark.parametrize("port, subtype", [
