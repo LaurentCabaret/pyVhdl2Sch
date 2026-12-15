@@ -93,9 +93,13 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     ("1E+1 downto 0", 11),
     ("N+1E+1 downto 0", "N+11"),
     ("N+2#1#E+2 downto 0", "N+5"),
-    # A literal that is a factor, as 1E+1 in 1E+1*2, stays text: folding it would leave the *2 alone.
+    # A literal that is a factor, as 1E+1 in 1E+1*2 or 2*1E+1, stays text in its term; W1E is a name.
     ("1E+1*2 downto 0", "1E+1*2+1"),
     ("N+1E+1/2 downto 0", "N+1E+1/2+1"),
+    ("2*1E+1 downto 0", "2*1E+1+1"),
+    ("2*1E+1 downto 5", "2*1E+1-4"),
+    ("N*1E+1 downto 0", "N*1E+1+1"),
+    ("W1E+1 downto 0", "W1E+2"),
     ("2#3# downto 0", "2#3#+1"),
     ("20#F# downto 0", "20#F#+1"),
     ("0#10# downto 0", "0#10#+1"),

@@ -39,9 +39,9 @@ def range_width(up, low):
         return upper - lower + 1
     coefficients = {}
     for sign, bound in ((1, up), (-1, low), (1, "1")):
-        # A literal keeps its exponent and its "+", as in the 1E+1 of N+1E+1, but only when it is the whole
-        # term: in 1E+1*2 the 1E+1 is a factor, and folding it would leave the *2 without a number.
-        for minus, term in re.findall(r"(-?)(\d[\w#]*[eE]\+\d[\d_]*(?=[+-]|$)|[^+-]+)", bound):
+        # A literal keeps its exponent and its "+" inside its term, as in the 1E+1 of N+1E+1, 1E+1*2 or 2*1E+1,
+        # and not inside a name, as W1E+1. A term is folded only when it is a literal alone.
+        for minus, term in re.findall(r"(-?)((?:(?<![\w#])\d[\w#]*[eE]\+\d[\d_]*|[^+-])+)", bound):
             value = -sign if minus else sign
             literal = integer(term)
             if literal is not None:
