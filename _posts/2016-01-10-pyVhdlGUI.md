@@ -1,6 +1,6 @@
 ---
 layout: post
-title:  pyVhdl2Sch now provide a tool to generate testbenches
+title:  pyVhdl2Sch now has a GUI
 date:   2016-01-10 12:00:00
 categories: pyVhdl2TB
 ---
