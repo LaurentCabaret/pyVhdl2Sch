@@ -105,7 +105,7 @@ class PdfDrawer:
         data = {
             "name": entity.name,
             "fg": self.hex_color(options.color, "foreground", "black"),
-            "bg": self.hex_color(options.background_color, "background", "white", options.transparency),
+            "bg": self.hex_color(options.background_color, "background", "white"),
             "inputs": [self.wire(w) for w in entity.inputs],
             # A linkage port has no direction: it is drawn as an inout.
             "inouts": [self.wire(w) for w in entity.inouts + entity.linkages],
@@ -127,13 +127,13 @@ class PdfDrawer:
         else:
             compiler.compile(output=filename, format=fmt)
 
-    def hex_color(self, name, which, default, alpha=1):
+    def hex_color(self, name, which, default):
         try:
             color = Color(name)
         except (ValueError, AttributeError):
             print(" **** Unknown %s color '%s': revert to %s **** " % (which, name, default))
             color = Color(default)
-        return color.hex_l + "%02x" % round(alpha * 255)
+        return color.hex_l
 
     @staticmethod
     def wire(wire):

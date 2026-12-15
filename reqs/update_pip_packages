@@ -1,4 +1,0 @@
-
-#!/bin/bash
-
-python3 -m pip install --user -r reqs/requirements.txt $1  --upgrade

@@ -5,7 +5,6 @@ import os
 import re
 from pyvhdl2sch.vhdl_objects.entity import Entity
 from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
-from pyvhdl2sch.vhdl_objects.library import Library
 from pyvhdl2sch.tools.options import Options
 
 # The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
