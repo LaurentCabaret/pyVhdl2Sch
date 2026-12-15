@@ -179,7 +179,8 @@ def test_types_for_simulation_are_dashed(tmp_path):
     assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
 
 
-# Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port.
+# Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port, the
+# order of the file.
 def test_json_of_the_ports(tmp_path):
     ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
              "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
@@ -192,12 +193,12 @@ def test_json_of_the_ports(tmp_path):
         "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
         {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "width": 1},
         {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "width": "N"},
-        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
         {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "width": None},
+        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "width": 8},
+        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "width": 1},
         {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "width": 31},
         {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "width": 8},
-        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "width": None},
-        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "width": 1}]}
+        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "width": None}]}
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 
 
