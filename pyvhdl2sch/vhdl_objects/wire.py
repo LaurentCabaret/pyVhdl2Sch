@@ -32,8 +32,9 @@ def integer(literal):
 
 
 def range_width(up, low):
-    """up - low + 1: a number when both bounds are, 0 for a null range, else text, for bounds that add and subtract
-    integers and other terms, as N/2+M-1."""
+    """up - low + 1, for bounds that add and subtract integers and other terms, as N/2+M-1: a number when the terms
+    fold to an integer alone, as in 16#8#-1 downto 0 or N-1 downto N-8, 0 for a null range, else text. A product
+    of literals, as 2*4, is a term that is not computed: it stays text."""
     upper, lower = integer(up), integer(low)
     if upper is not None and lower is not None:
         return max(upper - lower + 1, 0)
@@ -47,6 +48,8 @@ def range_width(up, low):
             if literal is not None:
                 term, value = "", value * literal
             coefficients[term] = coefficients.get(term, 0) + value
+    if not any(value for term, value in coefficients.items() if term):
+        return max(coefficients.get("", 0), 0)
     width = ""
     for term, value in coefficients.items():
         if term:
@@ -95,7 +98,8 @@ class Wire:
     def width(self):
         """The number of wires: 1 for a std_logic; for an integer, the bits of its range, as synthesis encodes
         them: 32 for integer, 31 for natural and positive, the bits of range_bits with a range; and for a vector,
-        the width of its range "a downto b" or "a to b", as text when a bound has names. None when it is not known."""
+        the width of its range "a downto b" or "a to b", as text when it does not fold to a number. None when it is
+        not known."""
         # A type can be written with its package, as ieee.std_logic_1164.std_logic.
         name = self.type_mark.lower().rsplit(".", 1)[-1]
         if name in ONE_WIRE:

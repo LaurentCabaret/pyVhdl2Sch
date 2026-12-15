@@ -87,6 +87,11 @@ def test_port_without_a_mode_is_an_input(tmp_path):
     ("0 downto 7", 0),
     ("7 to 0", 0),
     ("0 downto 1", 0),
+    # Terms that fold to a number give a number, as a literal does.
+    ("16#1#-1 downto 0", 1),
+    ("8-1 downto 0", 8),
+    ("16#1#-1 downto 5", 0),
+    ("16#1# downto 16#1#+1", 0),
     ("1_023 downto 0", 1024),
     ("0 to 2#111#", 8),
     ("1E1 downto 1", 10),
@@ -130,6 +135,9 @@ def test_width_of_a_range_of_literals(tmp_path, bounds, width):
     ("3 to N-1", "N-3"),
     ("N/2-1 downto 0", "N/2"),
     ("N+N-1 downto 0", "N+N"),
+    # The names cancel out: the width is a number.
+    ("N-1 downto N-8", 8),
+    ("N downto N", 1),
 ])
 def test_width_of_a_symbolic_range(tmp_path, bounds, width):
     ports = read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds)
