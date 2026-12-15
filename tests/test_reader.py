@@ -83,6 +83,10 @@ def test_port_without_a_mode_is_an_input(tmp_path):
 # VHDL refuses, or that do not fit in 63 bits, are not read: the width falls back to text.
 @pytest.mark.parametrize("bounds, width", [
     ("16#F# downto 0", 16),
+    # A null range has no element.
+    ("0 downto 7", 0),
+    ("7 to 0", 0),
+    ("0 downto 1", 0),
     ("1_023 downto 0", 1024),
     ("0 to 2#111#", 8),
     ("1E1 downto 1", 10),

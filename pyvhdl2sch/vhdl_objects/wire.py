@@ -32,11 +32,11 @@ def integer(literal):
 
 
 def range_width(up, low):
-    """up - low + 1: a number when both bounds are, else text, for bounds that add and subtract integers and
-    other terms, as N/2+M-1."""
+    """up - low + 1: a number when both bounds are, 0 for a null range, else text, for bounds that add and subtract
+    integers and other terms, as N/2+M-1."""
     upper, lower = integer(up), integer(low)
     if upper is not None and lower is not None:
-        return upper - lower + 1
+        return max(upper - lower + 1, 0)
     coefficients = {}
     for sign, bound in ((1, up), (-1, low), (1, "1")):
         # A literal keeps its exponent and its "+" inside its term, as in the 1E+1 of N+1E+1, 1E+1*2 or 2*1E+1,
