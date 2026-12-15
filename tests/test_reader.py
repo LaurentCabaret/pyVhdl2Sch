@@ -207,7 +207,9 @@ def test_vector_of_one_element_is_a_bus(tmp_path):
 @pytest.mark.parametrize("subtype, width", [
     ("integer", 32), ("natural", 31), ("std.standard.positive", 31), ("integer range 0 to 64", 7),
     ("natural range 7 downto 0", 3), ("INTEGER RANGE 0 TO 16#FF#", 8), ("integer range 0 to 3 := 0", 2),
-    ("natural range 0 to 0", 0), ("integer range 5 to 3", 0),
+    ("natural range 0 to 0", 0), ("integer range 5 to 3", 0), ("integer range -128 to 127", 8),
+    ("INTEGER RANGE - 8 TO 7", 4), ("integer range-129 to 0", 9), ("natural range +0 to 7", 3),
+    ("integer range -N to N - 1", None),
     ("integer range 1 to 2 ** (W)", None), ("natural range 0 to W - 1", None), ("natural range t'range", None),
 ])
 def test_width_of_an_integer(tmp_path, subtype, width):
@@ -222,6 +224,13 @@ def test_width_of_an_integer(tmp_path, subtype, width):
 ])
 def test_bits_of_a_range(words, bits):
     assert wire_module.range_bits(words) == bits
+
+
+# A negative bound after "range" is not taken for the type.
+def test_real_with_a_negative_bound(tmp_path, capsys):
+    ports = read_ports(tmp_path, "r : in real range -1.0 to 1.0; q : out std_logic")
+    assert ports == [("r", "in", "real"), ("q", "out", 1)]
+    assert capsys.readouterr().out == "Port r: real is not synthesisable, so it is drawn as a dashed line labelled real\n"
 
 
 def test_integer_of_unknown_width_is_drawn_as_unknown(tmp_path, capsys):

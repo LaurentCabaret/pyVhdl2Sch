@@ -244,8 +244,8 @@ class Vhdl_reader:
         clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
-        # The sign of a bound, as in "(-1 downto -8)", stays with the bound.
-        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto)([-+])", r"\1 \2", clean_line)
+        # The sign of a bound, as in "(-1 downto -8)" or "range -128 to 127", stays with the bound.
+        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto|\brange)([-+])", r"\1 \2", clean_line)
         return clean_line
 
     def verbose(self):
