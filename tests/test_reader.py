@@ -300,6 +300,15 @@ def test_message_of_a_type_of_unknown_width(tmp_path, capsys):
     assert capsys.readouterr().out == "Port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
 
 
+# The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in
+# small letters.
+def test_label_of_an_extended_identifier(tmp_path, capsys):
+    ports = read_ports(tmp_path, "a : in \\My T\\; b : in WORK.P.\\My T\\; c : in \\A\\\\B\\")
+    assert ports == [("a", "in", "\\My T\\"), ("b", "in", "work.p.\\My T\\"), ("c", "in", "\\A\\\\B\\")]
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "Port a: the width of \\My T\\ is not known, so it is labelled \\My T\\")
+
+
 # The other IEEE types, and a type written with its package.
 @pytest.mark.parametrize("ports, expected", [
     ("a : in bit; b : in boolean", [("a", "in", 1), ("b", "in", 1)]),

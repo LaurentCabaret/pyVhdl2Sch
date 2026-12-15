@@ -38,6 +38,11 @@ def png_height(width_pt, height_pt, width_px):
 SIMULATION = ("real", "time", "delay_length")
 
 
+def lower_case(name):
+    """name in small letters, but for its extended identifiers, whose case counts, as \\My T\\ in work.\\My T\\."""
+    return re.sub(r"\\(?:[^\\]|\\\\)*\\|[^\\]+", lambda part: part[0] if part[0][0] == "\\" else part[0].lower(), name)
+
+
 def label(wire):
     """The label of a port: its width as Wire.width gives it. When the width is not known:
     "????" for a vector with another range or a range the reader does not read, and for an integer with a range
@@ -46,7 +51,7 @@ def label(wire):
     width = wire.width()
     if width is not None:
         return width
-    type_mark = wire.type_mark.lower()
+    type_mark = lower_case(wire.type_mark)
     if is_simulation(wire):
         print("Port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
               % (wire.name, wire.subtype(), type_mark))
