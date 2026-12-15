@@ -84,7 +84,8 @@ class Wire:
     followed by a range the reader does not read, as "range 7 downto 0" after a vector or a "(" never closed,
     for an integer, the words of its range after "range", as ["0", "to", "7"] (None without one), and the words of
     the constraints of its elements that follow its constraint, a list per level, as [["7", "downto", "0"]] for
-    t_arr(0 to 3)(7 downto 0) ([] without them). Entity sets its dir.
+    t_arr(0 to 3)(7 downto 0) ([] without them). The reader sets subtype_of, the generic constant whose subtype the
+    port takes, as g in d : out g'subtype (None without one), and Entity sets its dir.
     The words are cut as the reader cuts them: a parenthesis is a word, but "+" and "-" stay with their
     neighbours, as in "N-1" or ")-1"."""
 
@@ -94,6 +95,7 @@ class Wire:
         self.type_mark = type_mark
         self.constraint = constraint
         self.element_constraints = list(element_constraints)
+        self.subtype_of = None
         self.resolution = resolution
         self.range_unread = range_unread
         self.integer_range = integer_range
@@ -103,7 +105,10 @@ class Wire:
         """The number of wires: 1 for a std_logic; for an integer, the bits of its range, as synthesis encodes
         them: 32 for integer, 31 for natural and positive, the bits of range_bits with a range; and for a vector,
         the width of its range "a downto b" or "a to b", after the type of its index or not, as text when it does
-        not fold to a number. None when it is not known."""
+        not fold to a number; for the subtype of a generic constant, as g'subtype, the width of that constant.
+        None when it is not known."""
+        if self.subtype_of is not None:
+            return self.subtype_of.width()
         # A type can be written with its package, as ieee.std_logic_1164.std_logic.
         name = self.type_mark.lower().rsplit(".", 1)[-1]
         if name in ONE_WIRE:
@@ -122,6 +127,11 @@ class Wire:
             if bounds[1].lower() == "to":
                 return range_width(bounds[2], bounds[0])
         return None
+
+    def declared(self):
+        """The Wire whose type is written as a name: the generic constant whose subtype the port takes, as g for
+        d : out g'subtype, else the port itself."""
+        return self if self.subtype_of is None else self.subtype_of.declared()
 
     def subtype(self):
         """The type and its constraints, as "std_logic_vector(7 downto 0)", "t_arr(0 to 3)(7 downto 0)" or

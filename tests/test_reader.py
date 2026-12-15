@@ -512,6 +512,46 @@ def test_constraint_with_a_function_call(tmp_path):
     assert [wire.subtype() for wire in entity.inputs] == ["std_logic_vector(log2ceil ( N )-1 downto 0)"]
 
 
+# A port can take the subtype of a generic constant, as in T14.vhd: its width is that of the constant. A generic type
+# or subprogram is not a constant, nor are the parameters of a subprogram, and a name that is not a generic keeps its
+# label.
+def test_subtype_of_a_generic(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (type T; constant W : positive range 1 to 32 := 8;\n"
+                    "           \\Big G\\ : std_logic_vector(W-1 downto 0);\n"
+                    "           impure function f (x : T; w : bit) return T; a, b : bit_vector(0 to 3) := \"0000\";\n"
+                    "           function \"<\" (x, a : T) return boolean;\n"
+                    "           s : string := \"a;b:c\"; u : \\my t\\ := 0);\n"
+                    "  port (p : in \\Big G\\'subtype; q : out A'SUBTYPE; r : out w'subtype; v : out s'subtype;\n"
+                    "        y : out u'subtype; z : out k'subtype);\nend;\n")
+    reader = Vhdl_reader(str(path), Options())
+    assert sorted(reader.generics) == ["\\Big G\\", "a", "b", "s", "u", "w"]
+    assert [(wire.name, wire.width(), pdfdrawer.label(wire)) for wire in reader.entity.ports] == [
+        ("p", "W", "W"), ("q", 4, 4), ("r", 6, 6), ("v", None, "s'subtype"), ("y", None, "u'subtype"),
+        ("z", None, "k'subtype")]
+
+
+# A port that takes the subtype of a generic of one wire is drawn as one wire, and of a type of simulation as a dashed
+# line, as a port of that type.
+def test_subtype_of_a_generic_is_drawn_as_its_type(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (c : std_logic := '0'; t : time := 1 ns; v : bit_vector(0 to 0));\n"
+                    "  port (x : out c'subtype; y : out t'subtype; z : out v'subtype);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    drawn = [pdfdrawer.PdfDrawer.wire(wire) for wire in entity.ports]
+    assert [(port["name"], port["label"], port["bus"], port["dashed"]) for port in drawn] == [
+        ("x", None, False, False), ("y", "t'subtype", False, True), ("z", "1", True, False)]
+
+
+# A generic that is not valid VHDL, without a subtype or of another mode than in, does not stop the reader.
+def test_generic_without_a_subtype(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  generic (g : in; h : ; k; m : inout; n : out bit; o : buffer; p : linkage);\n"
+                    "  port (a : in std_logic; d : out g'subtype; e : out n'subtype);\nend;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(wire.name, wire.width()) for wire in entity.ports] == [("a", 1), ("d", None), ("e", None)]
+
+
 # VHDL-2008 can constrain the elements of an array after its index, at each level, as in g08.vhd: every level is
 # read, and a default value is not one. The label stays the name of the type.
 def test_constraint_of_the_elements(tmp_path, capsys):

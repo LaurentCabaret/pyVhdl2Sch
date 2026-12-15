@@ -31,6 +31,10 @@ class Vhdl_reader:
         self.state = "start_parsing"
         self.lib_part = ""
         self.entity_part = ""
+        # The declaration of the entity, its ";" kept as words, up to the ";" before its first word "end".
+        self.header_part = ""
+        # The generic constants of the entity, by name, whose subtype a port can take.
+        self.generics = {}
 
         self.long_file_name = filename
         self.extract_file_name(self.long_file_name)
@@ -40,6 +44,7 @@ class Vhdl_reader:
         self.entity = Entity()
         self.other_entities = []
         self.parse_vhdl_file()
+        self.parse_generics()
         self.parse_entity_part()
         if self.other_entities:
             print("Only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
@@ -82,6 +87,7 @@ class Vhdl_reader:
                         # entity name
                         locate_entity = clean_words.index("entity")
                         self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
+                        self.header_part = " ".join(real_words[locate_entity:]) + " ; "
                         # and look for port definitions
                         self.state = "parse_entity"
                         # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
@@ -105,10 +111,56 @@ class Vhdl_reader:
                         self.state = "after_entity"
                     else:
                         self.entity_part += raw_line + "\n"
+                        self.header_part += raw_line + " ; "
                 elif self.state == "after_entity":
                     for i in range(len(clean_words) - 2):
                         if clean_words[i] == "entity" and clean_words[i + 2] == "is":
                             self.other_entities.append(self.show_literals(real_words[i + 1]))
+
+    def parse_generics(self):
+        """
+        Reads the generic constants of the entity, as g : std_logic_vector(7 downto 0) := x"00", whose subtype a port
+        can take, as in d : out g'subtype. A generic type, subprogram or package is not read.
+        """
+        words = self.header_part.split()
+        lower = [word.lower() for word in words]
+        if "generic" not in lower:
+            return
+        clause = self.constraint(words[lower.index("generic") + 1:])
+        if clause is None:
+            return
+        # The declarations are cut at the ";" outside parentheses: a ";" inside them parts the parameters of a
+        # generic subprogram.
+        declarations, depth = [""], 0
+        for word in clause:
+            depth += word.count("(") - word.count(")")
+            if word == ";" and depth == 0:
+                declarations.append("")
+            else:
+                declarations[-1] += word + " "
+        for declaration in declarations:
+            first = declaration.split()[:1]
+            if first and first[0].lower() in ("type", "function", "procedure", "impure", "pure", "package"):
+                continue
+            names, colon, subtype = declaration.partition(":")
+            names = names.split()
+            if names[:1] and names[0].lower() == "constant":
+                names = names[1:]
+            words = subtype.split()
+            if words[:1] and words[0].lower() == "in":
+                words = words[1:]
+            # A declaration without a subtype after ":", or of another mode than in, is not valid VHDL.
+            if (not colon or not words or words[0].lower() in ("out", "inout", "buffer", "linkage")
+                    or not (self.is_name(self.show_literals(words[0])) or words[0] == "(")):
+                continue
+            for name in " ".join(names).split(","):
+                if len(name.split()) == 1:
+                    wire = self.read_declaration(name + " : " + subtype)[0]
+                    self.generics[self.key(wire.name)] = wire
+
+    def key(self, name):
+        """name as VHDL compares it: a basic identifier without its case, an extended identifier as written."""
+        return name if name.startswith("\\") else name.lower()
 
     def parse_entity_part(self):
         state = "start_parsing"
@@ -168,6 +220,24 @@ class Vhdl_reader:
         """
         Extract a port from a line of VHDL code: its name, mode, resolution, type and constraint, as written
         """
+        wire, mode = self.read_declaration(vhdl_wire_line)
+        if mode == "in":
+            self.entity.add_input(wire)
+
+        if mode == "out" or mode == "buffer":
+            self.entity.add_output(wire, mode)
+
+        if mode == "inout":
+            self.entity.add_inout(wire)
+
+        if mode == "linkage":
+            self.entity.add_linkage(wire)
+
+    def read_declaration(self, vhdl_wire_line):
+        """
+        The Wire of a port or a generic constant declared in a line of VHDL code, "name : mode subtype", and its mode,
+        in small letters: "in" when the line has none.
+        """
         vhdl_wire_words = [self.show_literals(word) for word in vhdl_wire_line.split()]
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
@@ -204,19 +274,11 @@ class Vhdl_reader:
                         and after_type[0].lower() not in (":", "bus"))
         wire = Wire(vhdl_wire_words[0], vhdl_wire_words[3], constraint, resolution, range_unread, integer_range,
                     element_constraints)
-
-        mode = vhdl_wire_words[2].lower()
-        if mode == "in":
-            self.entity.add_input(wire)
-
-        if mode == "out" or mode == "buffer":
-            self.entity.add_output(wire, mode)
-
-        if mode == "inout":
-            self.entity.add_inout(wire)
-
-        if mode == "linkage":
-            self.entity.add_linkage(wire)
+        # The type can be the subtype of a generic constant, as in d : out g'subtype.
+        prefix, tick, attribute = vhdl_wire_words[3].rpartition("'")
+        if tick and attribute.lower() == "subtype":
+            wire.subtype_of = self.generics.get(self.key(prefix))
+        return wire, vhdl_wire_words[2].lower()
 
     def is_name(self, word):
         """

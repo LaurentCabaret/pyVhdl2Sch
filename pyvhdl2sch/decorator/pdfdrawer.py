@@ -75,8 +75,9 @@ def label(wire):
 
 
 def is_simulation(wire):
-    """A port of a type of SIMULATION is drawn as one dashed line, labelled with its type."""
-    return wire.type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
+    """A port of a type of SIMULATION, or that takes the subtype of a generic of such a type, is drawn as one dashed
+    line, labelled with its type."""
+    return wire.declared().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
 
 
 # After "clk" or "clock", a word that says the port is not the clock itself: clkEn, axiClkRst, qpllRefClkLost.
@@ -138,8 +139,9 @@ class PdfDrawer:
     def wire(wire):
         nb_wires = label(wire)
         dashed = is_simulation(wire)
-        # Only a type of one wire is drawn as one wire: a vector of one element is a bus labelled 1.
-        one_wire = wire.type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
+        # Only a type of one wire is drawn as one wire, or the subtype of a generic of such a type: a vector of one
+        # element is a bus labelled 1.
+        one_wire = wire.declared().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
             "name": wire.name,
             "label": None if one_wire else "%s" % nb_wires,
