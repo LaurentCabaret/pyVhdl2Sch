@@ -1,6 +1,6 @@
 name: pyVhdl2Sch
 markdown: redcarpet
-description: pyVhdl2Sch is a documentation generator tool. It takes VHDL files (.vhd) as entry and generates a pdf/svg/ps/png schematic for each input file.
+description: pyVhdl2Sch reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
 url: http://laurentcabaret.github.io/pyVhdl2Sch
 baseurl: "/pyVhdl2Sch"
 
