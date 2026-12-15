@@ -192,6 +192,16 @@ def test_type_for_simulation_given_to_the_template(tmp_path):
     assert pdfdrawer.PdfDrawer.wire(wire) == {"name": "t", "label": "time", "bus": False, "dashed": True, "clk": False}
 
 
+# A vector of one element is a bus labelled 1; a type of one wire, with its package or not, is one wire.
+def test_vector_of_one_element_is_a_bus(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (v : in std_logic_vector(0 downto 0); w : in unsigned(N downto N);\n"
+                    "    a : in ieee.std_logic_1164.std_logic; b : in bit);\nend e;\n")
+    wires = [pdfdrawer.PdfDrawer.wire(wire) for wire in Vhdl_reader(str(path), Options()).entity.inputs]
+    assert [(wire["name"], wire["label"], wire["bus"]) for wire in wires] == [
+        ("v", "1", True), ("w", "1", True), ("a", None, False), ("b", None, False)]
+
+
 # The width alone, without the drawing: None when it is not known, and no message.
 def test_width_of_a_port(tmp_path, capsys):
     path = tmp_path / "e.vhd"

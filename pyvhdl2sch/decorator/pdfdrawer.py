@@ -11,7 +11,7 @@ import typst
 from colour import Color
 
 from pyvhdl2sch.tools.options import MAX_PNG_SIDE
-from pyvhdl2sch.vhdl_objects.wire import VECTORS
+from pyvhdl2sch.vhdl_objects.wire import ONE_WIRE, VECTORS
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -130,10 +130,12 @@ class PdfDrawer:
     def wire(wire):
         nb_wires = label(wire)
         dashed = is_simulation(wire)
+        # Only a type of one wire is drawn as one wire: a vector of one element is a bus labelled 1.
+        one_wire = wire.type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
             "name": wire.name,
-            "label": None if nb_wires == 1 else "%s" % nb_wires,
-            "bus": nb_wires != 1 and not dashed,
+            "label": None if one_wire else "%s" % nb_wires,
+            "bus": not one_wire and not dashed,
             "dashed": dashed,
             "clk": is_clock(wire),
         }
