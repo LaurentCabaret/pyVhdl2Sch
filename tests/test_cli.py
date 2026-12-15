@@ -110,6 +110,18 @@ def test_files_after_an_unreadable_one_are_processed(tmp_path):
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
+# An output that cannot be written, here because a folder has its name, is reported; the next file is processed.
+@pytest.mark.parametrize("fmt", ["svg", "json"])
+def test_output_that_cannot_be_written(tmp_path, fmt):
+    (tmp_path / ("InputGate." + fmt)).mkdir()
+    (tmp_path / "b.vhd").write_text("entity b is\n  port (a : in std_logic);\nend b;\n")
+    result = run("pyV2S.py", "-ft" + fmt, str(DEMO), "b.vhd", cwd=tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert re.search(r"InputGate\.%s is not written: Is a directory" % fmt, result.stdout), result.stdout
+    assert "Traceback" not in result.stderr
+    assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
+
+
 # At -w400, tall.vhd is about 9050 pixels tall.
 def test_png_up_to_10000_pixels_tall(tmp_path):
     write_tall_entity(tmp_path)
