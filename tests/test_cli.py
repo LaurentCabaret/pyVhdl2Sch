@@ -78,12 +78,14 @@ def test_unknown_color_is_reported(tmp_path, arg, warning):
     assert warning in result.stdout
 
 
-# Until the drawing of a linkage port is decided, pyV2S says that it leaves the port out.
-def test_linkage_port_is_reported(tmp_path):
-    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : linkage std_logic);\nend;\n")
-    result = run("pyV2S.py", "e.vhd", cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.startswith("Port vref: its mode, linkage, is not drawn\n")
+def test_linkage_port_is_drawn_as_an_inout(tmp_path):
+    for mode in ("linkage", "inout"):
+        (tmp_path / mode).mkdir()
+        (tmp_path / mode / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : %s std_logic);\nend;\n" % mode)
+        result = run("pyV2S.py", "-ftsvg", "e.vhd", cwd=tmp_path / mode)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout == "The schematic was generated and named : e.svg\n"
+    assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
 
 
 def test_no_file_is_a_usage_error(tmp_path):
@@ -165,7 +167,7 @@ def test_types_for_simulation_are_dashed(tmp_path):
     assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
 
 
-# Without the drawing, and with what the drawing leaves out: an unknown width, a linkage port.
+# Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port.
 def test_json_of_the_ports(tmp_path):
     ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
              "b : inout bit_vector(0 to 7); vref : linkage std_logic")

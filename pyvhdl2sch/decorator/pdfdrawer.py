@@ -101,11 +101,10 @@ class PdfDrawer:
             "fg": self.hex_color(options.color, "foreground", "black"),
             "bg": self.hex_color(options.background_color, "background", "white", options.transparency),
             "inputs": [self.wire(w) for w in entity.inputs],
-            "inouts": [self.wire(w) for w in entity.inouts],
+            # A linkage port has no direction: it is drawn as an inout.
+            "inouts": [self.wire(w) for w in entity.inouts + entity.linkages],
             "outputs": [self.wire(w) for w in entity.outputs],
         }
-        for wire in entity.linkages:
-            print("Port %s: its mode, linkage, is not drawn" % wire.name)
         # Only the fonts shipped with the package: the drawing is the same everywhere.
         compiler = typst.Compiler(TEMPLATE, font_paths=[FONTS], ignore_system_fonts=True,
                                   sys_inputs={"entity": json.dumps(data)})
