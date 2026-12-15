@@ -320,10 +320,22 @@ def test_semicolon_after_the_last_port_on_one_line(tmp_path):
     ("c : in character := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
     ("c : in character := character'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
     ("s : in \\my t\\ := \\my t\\'(';'); q : out std_logic", [("s", "in", "\\my t\\"), ("q", "out", 1)]),
+    ("s : in boolean := true and';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
+    ("s : in boolean := TRUE AND';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
+    ("c : in character range ';' to';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character range';' to ';' := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character range'a' to 'z'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in t(character range';' to 'z'); q : out std_logic", [("c", "in", "t"), ("q", "out", 1)]),
+    ("c : in character := ';' when true else';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := ';' when';' = ';' else ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
+    ("c : in character := my_to'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
     ('a : in std_logic_vector(1 downto 0) := "--";\nb : in std_logic', [("a", "in", 2), ("b", "in", 1)]),
     ("\\data bus\\ : in std_logic_vector(7 downto 0)", [("\\data bus\\", "in", 8)]),
     ("\\a\\\\b c\\ : in std_logic", [("\\a\\\\b c\\", "in", 1)]),
-], ids=["string", "doubled quote", "character", "qualified expression", "qualified by an extended identifier", "comment in a string", "extended identifier", "doubled backslash"])
+], ids=["string", "doubled quote", "character", "qualified expression", "qualified by an extended identifier",
+    "after an operator", "after an operator in capitals", "after to", "after range", "after range, of letters",
+    "after range, in a constraint", "after else", "after when",
+    "qualified by a name that ends with to", "comment in a string", "extended identifier", "doubled backslash"])
 def test_literals(tmp_path, ports, expected):
     assert read_ports(tmp_path, ports) == expected
 

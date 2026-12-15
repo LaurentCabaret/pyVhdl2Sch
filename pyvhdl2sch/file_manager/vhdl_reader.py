@@ -8,9 +8,15 @@ from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
 from pyvhdl2sch.vhdl_objects.library import Library
 from pyvhdl2sch.tools.options import Options
 
+# The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
+# begins a character.
+BEFORE_A_CHARACTER = ("abs", "and", "downto", "else", "mod", "nand", "nor", "not", "or", "range", "rem", "rol", "ror",
+                      "sla", "sll", "sra", "srl", "to", "when", "xnor", "xor")
 # A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
-# The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0').
-LEXEMES = re.compile(r'--[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|(?<![\w)\]\\])\'.\'')
+# The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0'); after one of these
+# reserved words, it begins a character, as in true and';', range'a' to'z' or ';' when b else';'.
+LEXEMES = re.compile(r'--[^\n]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|\'(?:(?<![\w)\]\\]\')|%s).\''
+                     % "|".join(r"(?<=\b%s')" % word for word in BEFORE_A_CHARACTER), re.IGNORECASE)
 
 
 class Vhdl_reader:
@@ -244,8 +250,9 @@ class Vhdl_reader:
         clean_line = clean_line.replace('+ ', '+')
         clean_line = clean_line.replace(' ;', ';')
         clean_line = clean_line.replace('\n', '')
-        # The sign of a bound, as in "(-1 downto -8)" or "range -128 to 127", stays with the bound.
-        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto|\brange)([-+])", r"\1 \2", clean_line)
+        # A bound glued to the word before it, by its sign as in "(-1 downto -8)" or "range -128 to 127", or as a
+        # character hidden by hide_literals, as in "range'a' to'z'", is set apart from that word.
+        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto|\brange)([-+\0])", r"\1 \2", clean_line)
         return clean_line
 
     def verbose(self):
