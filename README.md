@@ -49,7 +49,7 @@ entity adc_model is
 end adc_model;
 ```
 
-    $ pyV2S -ftsvg adc_model.vhd
+    $ pyV2S --format svg adc_model.vhd
     Port vin: real is not synthesisable, so it is drawn as a dashed line labelled real
     Port status: the width of adc_status_t is not known, so it is labelled adc_status_t
     The schematic was generated and named : adc_model.svg
@@ -60,13 +60,13 @@ A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A por
 
 Colors
 ------
-    pyV2S -ftsvg -fg#1f4e79 -bg#eef4fb fifo.vhd
+    pyV2S --format svg --foreground-color '#1f4e79' --background-color '#eef4fb' fifo.vhd
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo-colors.svg" width="350" alt="The schematic of the entity fifo, dark blue on light blue">
 
 JSON
 ----
-`pyV2S -ftjson fifo.vhd` writes the entity and its ports in `fifo.json`, without the drawing. Two of its nine ports:
+`pyV2S --format json fifo.vhd` writes the entity and its ports in `fifo.json`, without the drawing. Two of its nine ports:
 
 ```
 {
@@ -148,22 +148,23 @@ The PDF has a very narrow bounding box, so you can include it in a LaTeX documen
 
 Options
 -------
-  * `-h` or `--help` : show the usage
-  * `-v` : verbose mode
-  * `-fg<color>` : contour color, black by default (colors as in https://github.com/vaab/colour)
-    * example `-fgred`, `-fg#caf` or `-fg#cafe42`
-  * `-bg<color>` : background color, white by default
-  * `-ft<format>` : output format
-    * `-ftpdf` : pdf (default)
-    * `-ftpng` : png
-    * `-ftsvg` : svg
-    * `-ftjson` : json, the entity and its ports, without the drawing. Its format is version 0.0, which will change.
-  * `-w<width>` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
-    * example `-w1000`
+  * `-h`, `--help` : show the usage
+  * `-v`, `--verbose` : verbose mode
+  * `--format FORMAT` : output format
+    * `pdf` (default)
+    * `png`
+    * `svg`
+    * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
+  * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
+  * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)
+    * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.
+  * `--background-color COLOR` : background color, white by default
+
+An option takes its value as the next argument or after `=`: `--format png` or `--format=png`, `-w 1000` or `-w1000`. Options and files can come in any order; `--` ends the options, for a file whose name starts with `-`.
 
 Example:
 
-    ./pyV2S.py -v -ftpng -w1000 -fgred -bgblue myVhdlfile.vhd
+    ./pyV2S.py -v --format png -w 1000 --foreground-color red --background-color blue myVhdlfile.vhd
 
 Tests
 =====

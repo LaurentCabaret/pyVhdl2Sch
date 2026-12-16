@@ -38,5 +38,5 @@ jobs:
           pyV2S
           grep -q -a +Jura-Medium InputGate.pdf
           cp "$GITHUB_WORKSPACE/pyvhdl2sch/demo.vhd" .
-          pyV2S -ftsvg demo.vhd
-          pyV2S -ftpng demo.vhd
+          pyV2S --format svg demo.vhd
+          pyV2S --format png demo.vhd
