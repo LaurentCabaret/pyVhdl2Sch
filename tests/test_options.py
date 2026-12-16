@@ -66,6 +66,26 @@ def test_unknown_option_is_a_usage_error(capsys, arg):
     assert "pyV2S: error: unrecognized arguments: %s" % arg in capsys.readouterr().err
 
 
+def test_syntax_before_v0_4_0_gives_the_new_one(capsys):
+    with pytest.raises(SystemExit) as error:
+        analyse("-v", "-fgred", "-bg#eef4fb", "-ftpng", "-w1000", "-fg", "-fg=red", "-ftjpg", "demo.vhd")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert err.startswith("usage: pyV2S")
+    assert err.splitlines()[-6:] == [
+        "pyV2S: error: -fgred is the syntax before v0.4.0, use --foreground-color=red",
+        "pyV2S: error: -bg#eef4fb is the syntax before v0.4.0, use --background-color=#eef4fb",
+        "pyV2S: error: -ftpng is the syntax before v0.4.0, use --format=png",
+        "pyV2S: error: -fg is the syntax before v0.4.0, use --foreground-color COLOR",
+        "pyV2S: error: -fg=red is the syntax before v0.4.0, use --foreground-color=red",
+        "pyV2S: error: -ftjpg is the syntax before v0.4.0, use --format FORMAT",
+    ]
+
+
+def test_file_after_double_dash_is_not_an_old_option():
+    assert analyse("--", "-fgate.vhd").files == ["-fgate.vhd"]
+
+
 # Help wins over the other arguments, valid or not.
 @pytest.mark.parametrize("args", [["-h"], ["--help"], ["--format", "jpg", "--help", "demo.vhd"]])
 def test_help_exits_with_0(capsys, args):

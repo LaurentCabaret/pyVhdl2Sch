@@ -160,6 +160,8 @@ Options
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.
   * `--background-color COLOR` : background color, white by default
 
+The options changed in v0.4.0: `-fgred` is now `--foreground-color red`, `-bgblue` is `--background-color blue` and `-ftpng` is `--format png`. Given the old form, pyV2S stops and gives the new one.
+
 An option takes its value as the next argument or after `=`: `--format png` or `--format=png`, `-w 1000` or `-w1000`. Options and files can come in any order; `--` ends the options, for a file whose name starts with `-`.
 
 Example:

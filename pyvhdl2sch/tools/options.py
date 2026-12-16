@@ -11,6 +11,27 @@ MAX_PNG_SIDE = 10000
 
 FORMATS = ("pdf", "svg", "png", "json")
 
+# The options before v0.4.0, which glued their value, as -fgred, and the options and values that replace them.
+OLD_OPTIONS = {"-fg": ("--foreground-color", "COLOR"), "-bg": ("--background-color", "COLOR"),
+               "-ft": ("--format", "FORMAT")}
+
+
+def old_syntax(args):
+    """A message for each argument written as before v0.4.0: "-fgred" gives "-fgred is the syntax ..."."""
+    messages = []
+    for arg in args:
+        for old, (new, metavar) in OLD_OPTIONS.items():
+            if arg.startswith(old):
+                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format pyV2S cannot write, gives
+                # "--format FORMAT".
+                value = arg[len(old):].lstrip("=")
+                if old == "-ft" and value.lower() not in FORMATS:
+                    value = ""
+                # After "=", a color as #caf is not read by the shell as a comment.
+                use = "%s=%s" % (new, value) if value else "%s %s" % (new, metavar)
+                messages.append("%s is the syntax before v0.4.0, use %s" % (arg, use))
+    return messages
+
 
 def output_format(value):
     """The format as given, whatever its case: "SVG" gives "SVG", which names the output file."""
@@ -89,6 +110,10 @@ class Options:
         if "-h" in options or "--help" in options:
             parser.print_help()
             sys.exit(0)
+        messages = old_syntax(options)
+        if messages:
+            parser.print_usage(sys.stderr)
+            parser.exit(2, "".join("%s: error: %s\n" % (parser.prog, message) for message in messages))
         # Intermixed: options may also follow the files, as in "pyV2S a.vhd --format svg b.vhd". The arguments after
         # "--" are files: they are kept out of argparse, which reads them as options in Python 3.11, in 3.12 before
         # 3.12.8 and in 3.13.0.
