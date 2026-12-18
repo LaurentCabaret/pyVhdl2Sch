@@ -6,6 +6,8 @@ import sys
 from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from pyvhdl2sch.decorator.jsonwriter import write_json
 from pyvhdl2sch.decorator.pdfdrawer import PdfDrawer
+from pyvhdl2sch.tools import messages
+from pyvhdl2sch.tools.messages import report
 from pyvhdl2sch.tools.options import Options
 
 
@@ -23,16 +25,17 @@ def main():
     status = 0
     for i in range(0, len(options.files)):
         filename = options.files[i]
+        messages.current_file = filename
         try:
             reader = Vhdl_reader(filename, options)
         except OSError as error:
-            print(error)
+            report(error.strerror or error)
             status = 1
             continue
 
         # A file without an entity, as a package: nothing to write, and no error.
         if reader.entity.name is None:
-            print("No entity in %s: nothing is written" % filename)
+            report("no entity, so nothing is written")
             continue
 
         options.filename = "%s." % reader.entity.name + "%s" % options.format
@@ -44,12 +47,12 @@ def main():
             drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
                                options.format, reader.entity, options)
         except ValueError as error:
-            print(error)
+            report(error)
             status = 1
             continue
         # A file that cannot be written, as in a folder without write access, does not stop the others.
         except OSError as error:
-            print("%s is not written: %s" % (options.filename, error.strerror or error))
+            report("%s is not written: %s" % (options.filename, error.strerror or error))
             status = 1
             continue
 

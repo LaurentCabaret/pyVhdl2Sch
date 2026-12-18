@@ -142,6 +142,8 @@ or, once installed with pipx, from any folder:
 
 pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, pyV2S draws a demo entity.
 
+The names of the files written go to the standard output. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `pyV2S: myVhdlfile.vhd: message`: `pyV2S *.vhd > log` keeps them on the screen.
+
 pyV2S knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and pyV2S says so.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.

@@ -5,6 +5,7 @@ import os
 import re
 from pyvhdl2sch.vhdl_objects.entity import Entity
 from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
+from pyvhdl2sch.tools.messages import report
 from pyvhdl2sch.tools.options import Options
 
 # The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
@@ -46,7 +47,7 @@ class Vhdl_reader:
         self.parse_generics()
         self.parse_entity_part()
         if self.other_entities:
-            print("Only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
+            report("only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
 
 
 
@@ -191,13 +192,13 @@ class Vhdl_reader:
                     # The names are followed by ":", and not by the ":" of ":=", which clean_line cuts as ": =", the
                     # "=" glued to the value or not: "a, b in bit" lacks it, which VHDL refuses.
                     if not colon or declaration.lstrip().startswith("="):
-                        print('%s: ":" is expected after the names, so it is not read as a port'
+                        report('%s: ":" is expected after the names, so it is not read as a port'
                               % self.show_literals(" ".join(raw_line.split())).replace(": =", ":="))
                     else:
                         for name in names.split(","):
                             # A name is one word: "a b : in bit" lacks a comma, which VHDL refuses.
                             if len(name.split()) > 1:
-                                print('%s: one name is expected before ":", so it is not read as a port'
+                                report('%s: one name is expected before ":", so it is not read as a port'
                                       % " ".join(self.show_literals(word) for word in name.split()))
                                 continue
                             self.extract_wire(name + " " + colon + declaration)

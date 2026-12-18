@@ -62,9 +62,13 @@ def test_only_pyV2S_is_installed():
     assert project["tool"]["setuptools"]["py-modules"] == ["pyV2S"]
 
 
+# Without any argument, the usage and a message go to stderr, as for an error, but the demo entity is drawn.
 def test_demo_from_any_folder(tmp_path):
     result = run("pyV2S.py", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stderr.startswith("usage: pyV2S")
+    assert result.stderr.endswith("\npyV2S: no VHDL file given, so the demo entity is drawn\n")
+    assert result.stdout == "The schematic was generated and named : InputGate.pdf\n"
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
@@ -82,14 +86,14 @@ def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
 
 # colour raises ValueError for an unknown name and AttributeError for a malformed hex code.
 @pytest.mark.parametrize("args, warning", [
-    (["--foreground-color", "pasunecouleur"], "Unknown foreground color 'pasunecouleur': revert to black"),
-    (["--foreground-color", "#12345"], "Unknown foreground color '#12345': revert to black"),
-    (["--background-color", "pasunecouleur"], "Unknown background color 'pasunecouleur': revert to white"),
+    (["--foreground-color", "pasunecouleur"], "unknown foreground color 'pasunecouleur': revert to black"),
+    (["--foreground-color", "#12345"], "unknown foreground color '#12345': revert to black"),
+    (["--background-color", "pasunecouleur"], "unknown background color 'pasunecouleur': revert to white"),
 ])
 def test_unknown_color_is_reported(tmp_path, args, warning):
     result = run("pyV2S.py", *args, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert warning in result.stdout
+    assert result.stderr == "pyV2S: %s: %s\n" % (DEMO, warning)
 
 
 def test_linkage_port_is_drawn_as_an_inout(tmp_path):
@@ -109,13 +113,12 @@ def test_no_file_is_a_usage_error(tmp_path):
     assert result.stderr.endswith("pyV2S: error: no VHDL file given\n")
 
 
-@pytest.mark.parametrize("path", ["absent.vhd", "rtl"])
-def test_unreadable_file_is_reported(tmp_path, path):
+@pytest.mark.parametrize("path, message", [("absent.vhd", "No such file or directory"), ("rtl", "Is a directory")])
+def test_unreadable_file_is_reported(tmp_path, path, message):
     (tmp_path / "rtl").mkdir()
     result = run("pyV2S.py", path, cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "'%s'" % path in result.stdout
-    assert "Traceback" not in result.stderr
+    assert result.stderr == "pyV2S: %s: %s\n" % (path, message)
 
 
 def test_files_after_an_unreadable_one_are_processed(tmp_path):
@@ -131,8 +134,9 @@ def test_output_that_cannot_be_written(tmp_path, fmt):
     (tmp_path / "b.vhd").write_text("entity b is\n  port (a : in std_logic);\nend b;\n")
     result = run("pyV2S.py", "--format", fmt, str(DEMO), "b.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert re.search(r"InputGate\.%s is not written: Is a directory" % fmt, result.stdout), result.stdout
-    assert "Traceback" not in result.stderr
+    # Typst adds "(os error 21)" for svg.
+    assert re.fullmatch(r"pyV2S: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
+                        result.stderr)
     assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
 
 
@@ -174,8 +178,7 @@ def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "--format", "png", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert re.search(r"tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w", result.stdout)
-    assert "Traceback" not in result.stderr
+    assert re.fullmatch(r"pyV2S: tall\.vhd: tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w\n", result.stderr)
     assert not (tmp_path / "tall.png").exists()
     assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
 
@@ -186,7 +189,7 @@ def test_png_of_10001_pixels_is_refused(tmp_path):
     (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
     result = run("pyV2S.py", "--format", "png", "-w9476", "limit.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "limit.png would be 10001 pixels tall, more than 10000" in result.stdout
+    assert result.stderr == "pyV2S: limit.vhd: limit.png would be 10001 pixels tall, more than 10000: use a smaller -w\n"
     assert not (tmp_path / "limit.png").exists()
 
 
@@ -234,6 +237,19 @@ def test_json_of_the_ports(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
 
 
+# Each message names its file, and comes before the line of the file written, even when both outputs go to a pipe.
+def test_messages_name_their_file_in_order(tmp_path):
+    (tmp_path / "a.vhd").write_text("entity a is\n  port (d : in t_rec);\nend a;\n")
+    (tmp_path / "b.vhd").write_text("entity b is\n  port (r : in real);\nend b;\n")
+    result = subprocess.run([str(ROOT / "pyV2S.py"), "--format", "svg", "a.vhd", "b.vhd"], cwd=tmp_path,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert result.stdout.splitlines() == [
+        "pyV2S: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
+        "The schematic was generated and named : a.svg",
+        "pyV2S: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
+        "The schematic was generated and named : b.svg"]
+
+
 # A file without an entity, as a package, gives no file and no error; the files after it are drawn.
 @pytest.mark.parametrize("fmt", ["svg", "json"])
 def test_file_without_an_entity(tmp_path, fmt):
@@ -241,7 +257,7 @@ def test_file_without_an_entity(tmp_path, fmt):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
     result = run("pyV2S.py", "--format", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.splitlines()[0] == "No entity in p.vhd: nothing is written"
+    assert result.stderr == "pyV2S: p.vhd: no entity, so nothing is written\n"
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
