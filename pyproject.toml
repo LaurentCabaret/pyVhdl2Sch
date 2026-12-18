@@ -9,10 +9,9 @@ requires-python = ">=3.11"
 dependencies = ["typst==0.15.2", "colour"]
 
 [project.scripts]
-pyV2S = "pyV2S:main"
+pyV2S = "pyvhdl2sch.cli:main"
 
 [tool.setuptools]
-py-modules = ["pyV2S"]
 packages = [
     "pyvhdl2sch",
     "pyvhdl2sch.decorator",
