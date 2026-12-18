@@ -117,28 +117,28 @@ pyVhdl2Sch needs Python 3.11 or later. pip installs what it needs with it: Typst
 
 To use pyV2S from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
-    git clone https://github.com/LaurentCabaret/pyVhdl2Sch.git
-    cd pyVhdl2Sch
-    pipx install .
+    pipx install pyVhdl2Sch
     pipx ensurepath
 
 Then open a new terminal.
 
-To work in the repository, use a virtual environment (on Debian or Ubuntu: `sudo apt install python3-venv`):
+To work in the repository, clone it and use a virtual environment (on Debian or Ubuntu: `sudo apt install python3-venv`):
 
+    git clone https://github.com/LaurentCabaret/pyVhdl2Sch.git
+    cd pyVhdl2Sch
     python3 -m venv .venv
     . .venv/bin/activate
     python3 -m pip install -e . pytest
 
 How to use
 ==========
-From the repository, in the virtual environment:
-
-    ./pyV2S.py myVhdlfile.vhd
-
-or, once installed with pipx, from any folder:
+Once installed with pipx, from any folder:
 
     pyV2S myVhdlfile.vhd
+
+or, from the repository, in the virtual environment:
+
+    ./pyV2S.py myVhdlfile.vhd
 
 pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, pyV2S draws a demo entity.
 
@@ -169,7 +169,7 @@ An option takes its value as the next argument or after `=`: `--format png` or `
 
 Example:
 
-    ./pyV2S.py -v --format png -w 1000 --foreground-color red --background-color blue myVhdlfile.vhd
+    pyV2S -v --format png -w 1000 --foreground-color red --background-color blue myVhdlfile.vhd
 
 Tests
 =====
