@@ -6,6 +6,7 @@ import os
 import sys
 
 from pyvhdl2sch import __version__
+from pyvhdl2sch.tools.messages import PROG, report
 
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
@@ -67,7 +68,7 @@ def color(value):
 
 def make_parser():
     parser = argparse.ArgumentParser(
-        prog="pyV2S",
+        prog=PROG,
         description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
                     "in a file named after the entity: myEntity.pdf by default. Without any\n"
                     "argument, draw a demo entity.",
@@ -104,18 +105,16 @@ class Options:
         self.files = []
         pass
 
-    def no_args_go_demo(self):
-        print("No vhdl file given !")
-        print("Usage : \n pyV2S.py filename.vhd")
-
-        print(" **** Enter Demo Mode **** ")
+    def no_args_go_demo(self, parser):
+        parser.print_usage(sys.stderr)
+        report("no VHDL file given, so the demo entity is drawn")
         self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
 
     def analyse_args(self, args):
-        if len(args) == 1:
-            self.no_args_go_demo()
-            return
         parser = make_parser()
+        if len(args) == 1:
+            self.no_args_go_demo(parser)
+            return
         # Help, then version, win over the other arguments, valid or not, as GNU asks; after "--", they are files.
         options = args[1:args.index("--")] if "--" in args else args[1:]
         if "-h" in options or "--help" in options:

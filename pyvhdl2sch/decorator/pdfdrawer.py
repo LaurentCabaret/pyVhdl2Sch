@@ -10,6 +10,7 @@ import struct
 import typst
 from colour import Color
 
+from pyvhdl2sch.tools.messages import report
 from pyvhdl2sch.tools.options import MAX_PNG_SIDE
 from pyvhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
 
@@ -53,24 +54,24 @@ def label(wire):
         return width
     type_mark = lower_case(wire.type_mark)
     if is_simulation(wire):
-        print("Port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
+        report("port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
               % (wire.name, wire.subtype(), type_mark))
         return type_mark
     if type_mark.rsplit(".", 1)[-1] in INTEGERS:
-        print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
+        report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     if type_mark.rsplit(".", 1)[-1] in VECTORS:
         # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
         if wire.range_unread:
-            print("Port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
+            report("port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
             return "????"
         # Its width is set where the entity is used.
         if wire.constraint is None:
-            print("Port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
+            report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
             return type_mark
-        print("Port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
+        report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
-    print("Port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
+    report("port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
     return type_mark
 
 
@@ -131,7 +132,7 @@ class PdfDrawer:
         try:
             color = Color(name)
         except (ValueError, AttributeError):
-            print(" **** Unknown %s color '%s': revert to %s **** " % (which, name, default))
+            report("unknown %s color '%s': revert to %s" % (which, name, default))
             color = Color(default)
         return color.hex_l
 
