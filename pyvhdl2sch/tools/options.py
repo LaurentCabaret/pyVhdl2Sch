@@ -72,7 +72,10 @@ def make_parser():
                     "in a file named after the entity: myEntity.pdf by default. Without any\n"
                     "argument, draw a demo entity.",
         epilog="example:\n  pyV2S -v --format png -w 1000 --foreground-color red \\\n"
-               "        --background-color blue myVhdlfile.vhd",
+               "        --background-color blue myVhdlfile.vhd\n\n"
+               # Where to report bugs and the home page, as GNU asks.
+               "Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>\n"
+               "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")

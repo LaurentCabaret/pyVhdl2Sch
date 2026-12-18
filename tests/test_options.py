@@ -98,6 +98,8 @@ def test_help_exits_with_0(capsys, args):
     out = capsys.readouterr().out
     assert out.startswith("usage: pyV2S")
     assert "error" not in out
+    assert out.splitlines()[-2:] == ["Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>",
+                                     "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>"]
 
 
 # The option is last: before a file, it would take the file as its value.
