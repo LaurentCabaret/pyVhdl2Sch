@@ -1,12 +1,95 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+import argparse
 import os
 import sys
+
+from pyvhdl2sch import __version__
 
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
 MAX_PNG_SIDE = 10000
+
+FORMATS = ("pdf", "svg", "png", "json")
+
+# The version, its copyright and its licence, as GNU asks; the copyright is the first line of LICENCE.
+VERSION = ("pyV2S (pyVhdl2Sch) %s\n"
+           "Copyright (c) 2014-2026, Laurent Cabaret\n"
+           "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>" % __version__)
+
+# The options before v0.4.0, which glued their value, as -fgred, and the options and values that replace them.
+OLD_OPTIONS = {"-fg": ("--foreground-color", "COLOR"), "-bg": ("--background-color", "COLOR"),
+               "-ft": ("--format", "FORMAT")}
+
+
+def old_syntax(args):
+    """A message for each argument written as before v0.4.0: "-fgred" gives "-fgred is the syntax ..."."""
+    messages = []
+    for arg in args:
+        for old, (new, metavar) in OLD_OPTIONS.items():
+            if arg.startswith(old):
+                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format pyV2S cannot write, gives
+                # "--format FORMAT".
+                value = arg[len(old):].lstrip("=")
+                if old == "-ft" and value.lower() not in FORMATS:
+                    value = ""
+                # After "=", a color as #caf is not read by the shell as a comment.
+                use = "%s=%s" % (new, value) if value else "%s %s" % (new, metavar)
+                messages.append("%s is the syntax before v0.4.0, use %s" % (arg, use))
+    return messages
+
+
+def output_format(value):
+    """The format as given, whatever its case: "SVG" gives "SVG", which names the output file."""
+    if value.lower() not in FORMATS:
+        raise argparse.ArgumentTypeError("unknown format: %s (choose from %s)" % (value, ", ".join(FORMATS)))
+    return value
+
+
+def png_width(value):
+    """The width as an int, from 1 to MAX_PNG_SIDE."""
+    # The digits in ASCII, as int() reads any decimal digit, without their leading zeros. A width with more digits
+    # than MAX_PNG_SIDE is too large: it is refused before int(), which refuses more than 4300 digits.
+    digits = "".join(str(int(digit)) for digit in value if digit.isdecimal()).lstrip("0")
+    if (not value.isdecimal() or len(digits) > len(str(MAX_PNG_SIDE))
+            or not 1 <= int(digits or "0") <= MAX_PNG_SIDE):
+        raise argparse.ArgumentTypeError("invalid width: %s (from 1 to %d)" % (value, MAX_PNG_SIDE))
+    return int(digits)
+
+
+def color(value):
+    """The color as given; "" is refused, as colour reads it as black without an error."""
+    if not value:
+        raise argparse.ArgumentTypeError("empty color")
+    return value
+
+
+def make_parser():
+    parser = argparse.ArgumentParser(
+        prog="pyV2S",
+        description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
+                    "in a file named after the entity: myEntity.pdf by default. Without any\n"
+                    "argument, draw a demo entity.",
+        epilog="example:\n  pyV2S -v --format png -w 1000 --foreground-color red \\\n"
+               "        --background-color blue myVhdlfile.vhd\n\n"
+               # Where to report bugs and the home page, as GNU asks.
+               "Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>\n"
+               "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
+    parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")
+    parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--format", type=output_format, default="pdf",
+                        help="output format: pdf (default), svg, png, or json for the entity and its ports, "
+                             "without the drawing")
+    parser.add_argument("-w", "--width", type=png_width, default=500,
+                        help="width of the PNG file, from 1 to %d pixels (default 500)" % MAX_PNG_SIDE)
+    parser.add_argument("--foreground-color", type=color, metavar="COLOR", default="black",
+                        help="color of the lines and the text, black by default")
+    parser.add_argument("--background-color", type=color, metavar="COLOR", default="white",
+                        help="background color, white by default")
+    return parser
 
 
 class Options:
@@ -29,66 +112,31 @@ class Options:
         self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
 
     def analyse_args(self, args):
-        nb_args = len(args)
-        if nb_args == 1:
+        if len(args) == 1:
             self.no_args_go_demo()
-        elif "-h" in args or "--help" in args:
-            self.print_usage()
+            return
+        parser = make_parser()
+        # Help, then version, win over the other arguments, valid or not, as GNU asks; after "--", they are files.
+        options = args[1:args.index("--")] if "--" in args else args[1:]
+        if "-h" in options or "--help" in options:
+            parser.print_help()
             sys.exit(0)
-        else:
-            for i in range(1, nb_args):
-
-                if args[i].startswith("-"):
-                    if args[i] == "-v":
-                        self.verbose = True
-
-                    elif args[i] in ("-fg", "-bg", "-ft", "-w"):
-                        self.usage_error("Missing value: %s" % args[i])
-
-                    elif args[i].startswith("-fg"):
-                        self.color = args[i].replace("-fg", "")
-
-                    elif args[i].startswith("-bg"):
-                        self.background_color = args[i].replace("-bg", "")
-
-                    elif args[i].startswith("-ft"):
-                        self.format = args[i].replace("-ft", "")
-                        if self.format.lower() not in ("pdf", "svg", "png", "json"):
-                            self.usage_error("Unknown format: %s" % args[i])
-
-                    elif args[i].startswith("-w"):
-                        width = args[i].replace("-w", "")
-                        # The digits in ASCII, as int() reads any decimal digit, without their leading zeros. A width
-                        # with more digits than MAX_PNG_SIDE is too large: it is refused before int(), which refuses
-                        # more than 4300 digits.
-                        digits = "".join(str(int(digit)) for digit in width if digit.isdecimal()).lstrip("0")
-                        if (not width.isdecimal() or len(digits) > len(str(MAX_PNG_SIDE))
-                                or not 1 <= int(digits or "0") <= MAX_PNG_SIDE):
-                            self.usage_error("Invalid width: %s" % args[i])
-                        self.width = int(digits)
-
-                    else:
-                        self.usage_error("Unknown option: %s" % args[i])
-
-                else:
-                    self.files.append(args[i])
-
-        if len(self.files) == 0:
-            self.usage_error("No vhdl file given")
-
-    def usage_error(self, message):
-        print(message)
-        self.print_usage()
-        sys.exit(2)
-
-    def print_usage(self):
-        print(" --- Usage: ----")
-        print(" -h : this help, also --help")
-        print(" -v : verbose mode")
-        print("-fg : foreground color -- example '-fgred' or '-fg#123456'")
-        print("-bg : background color, white by default -- example '-bgred' or '-bg#123456'")
-        print("-ft : format mode, pdf, svg, png, json -- example : '-ftpng'")
-        print(" -w : width of the image in pixels -- only usefull for png format")
-        print("")
-        print("example : ")
-        print("     ./pyV2S.py -v -ftpng -w1000 -fgred -bgblue testfile.vhd")
+        if "--version" in options:
+            parser.parse_args(["--version"])
+        messages = old_syntax(options)
+        if messages:
+            parser.print_usage(sys.stderr)
+            parser.exit(2, "".join("%s: error: %s\n" % (parser.prog, message) for message in messages))
+        # Intermixed: options may also follow the files, as in "pyV2S a.vhd --format svg b.vhd". The arguments after
+        # "--" are files: they are kept out of argparse, which reads them as options in Python 3.11, in 3.12 before
+        # 3.12.8 and in 3.13.0.
+        namespace = parser.parse_intermixed_args(options)
+        files = namespace.files + args[len(options) + 2:]
+        if not files:
+            parser.error("no VHDL file given")
+        self.files = files
+        self.verbose = namespace.verbose
+        self.format = namespace.format
+        self.width = namespace.width
+        self.color = namespace.foreground_color
+        self.background_color = namespace.background_color

@@ -69,25 +69,25 @@ def test_demo_from_any_folder(tmp_path):
 
 
 # CSS green is #008000, and #caf is #ccaaff.
-@pytest.mark.parametrize("arg, rgb", [
-    ("-fggreen", (0, 128, 0)),
-    ("-fg#caf", (204, 170, 255)),
-    ("-fgred", (255, 0, 0)),
+@pytest.mark.parametrize("color, rgb", [
+    ("green", (0, 128, 0)),
+    ("#caf", (204, 170, 255)),
+    ("red", (255, 0, 0)),
 ])
-def test_svg_drawn_in_the_fg_color(tmp_path, arg, rgb):
-    result = run("pyV2S.py", "-ftsvg", arg, str(DEMO), cwd=tmp_path)
+def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
+    result = run("pyV2S.py", "--format", "svg", "--foreground-color", color, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert stroke_colors(tmp_path / "InputGate.svg") == {rgb}
 
 
 # colour raises ValueError for an unknown name and AttributeError for a malformed hex code.
-@pytest.mark.parametrize("arg, warning", [
-    ("-fgpasunecouleur", "Unknown foreground color 'pasunecouleur': revert to black"),
-    ("-fg#12345", "Unknown foreground color '#12345': revert to black"),
-    ("-bgpasunecouleur", "Unknown background color 'pasunecouleur': revert to white"),
+@pytest.mark.parametrize("args, warning", [
+    (["--foreground-color", "pasunecouleur"], "Unknown foreground color 'pasunecouleur': revert to black"),
+    (["--foreground-color", "#12345"], "Unknown foreground color '#12345': revert to black"),
+    (["--background-color", "pasunecouleur"], "Unknown background color 'pasunecouleur': revert to white"),
 ])
-def test_unknown_color_is_reported(tmp_path, arg, warning):
-    result = run("pyV2S.py", arg, str(DEMO), cwd=tmp_path)
+def test_unknown_color_is_reported(tmp_path, args, warning):
+    result = run("pyV2S.py", *args, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert warning in result.stdout
 
@@ -96,7 +96,7 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
     for mode in ("linkage", "inout"):
         (tmp_path / mode).mkdir()
         (tmp_path / mode / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : %s std_logic);\nend;\n" % mode)
-        result = run("pyV2S.py", "-ftsvg", "e.vhd", cwd=tmp_path / mode)
+        result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / mode)
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout == "The schematic was generated and named : e.svg\n"
     assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
@@ -105,8 +105,8 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
 def test_no_file_is_a_usage_error(tmp_path):
     result = run("pyV2S.py", "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
-    assert result.stdout.startswith("No vhdl file given\n")
-    assert "Usage" in result.stdout
+    assert result.stderr.startswith("usage: pyV2S")
+    assert result.stderr.endswith("pyV2S: error: no VHDL file given\n")
 
 
 @pytest.mark.parametrize("path", ["absent.vhd", "rtl"])
@@ -129,7 +129,7 @@ def test_files_after_an_unreadable_one_are_processed(tmp_path):
 def test_output_that_cannot_be_written(tmp_path, fmt):
     (tmp_path / ("InputGate." + fmt)).mkdir()
     (tmp_path / "b.vhd").write_text("entity b is\n  port (a : in std_logic);\nend b;\n")
-    result = run("pyV2S.py", "-ft" + fmt, str(DEMO), "b.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", fmt, str(DEMO), "b.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert re.search(r"InputGate\.%s is not written: Is a directory" % fmt, result.stdout), result.stdout
     assert "Traceback" not in result.stderr
@@ -139,23 +139,24 @@ def test_output_that_cannot_be_written(tmp_path, fmt):
 # At -w400, tall.vhd is about 9050 pixels tall.
 def test_png_up_to_10000_pixels_tall(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpng", "-w400", "tall.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", "-w400", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     width, height = png_size(tmp_path / "tall.png")
     assert width == 400 and 9000 < height <= 10000
 
 
-# Without -bg, the background of a PNG is white and opaque, as -h says.
+# Without --background-color, the background of a PNG is white and opaque, as -h says.
 def test_png_background_is_white_by_default(tmp_path):
-    result = run("pyV2S.py", "-ftpng", str(DEMO), cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert png_first_pixel(tmp_path / "InputGate.png") == (255, 255, 255, 255)
-    usage = run("pyV2S.py", "-h", cwd=tmp_path).stdout
-    assert "-bg : background color, white by default" in usage and "transparent" not in usage
+    # argparse folds the help to the width of the terminal.
+    usage = " ".join(run("pyV2S.py", "-h", cwd=tmp_path).stdout.split())
+    assert "background color, white by default" in usage and "transparent" not in usage
 
 
 def test_png_has_the_requested_width(tmp_path):
-    result = run("pyV2S.py", "-ftpng", "-w10", str(DEMO), cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", "-w10", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert png_size(tmp_path / "InputGate.png") == (10, 5)
 
@@ -163,7 +164,7 @@ def test_png_has_the_requested_width(tmp_path):
 def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
     name = "an_entity_with_a_long_name_and_one_port"
     (tmp_path / "wide.vhd").write_text("entity %s is\n  port (\n    x : in std_logic\n  );\nend %s;\n" % (name, name))
-    result = run("pyV2S.py", "-ftpng", "-w3", "wide.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", "-w3", "wide.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert png_size(tmp_path / (name + ".png")) == (3, 1)
 
@@ -171,7 +172,7 @@ def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
 # At -w600, tall.vhd would be about 13600 pixels tall.
 def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpng", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert re.search(r"tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w", result.stdout)
     assert "Traceback" not in result.stderr
@@ -183,18 +184,18 @@ def test_too_tall_png_is_reported(tmp_path):
 def test_png_of_10001_pixels_is_refused(tmp_path):
     ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(18))
     (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
-    result = run("pyV2S.py", "-ftpng", "-w9476", "limit.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "png", "-w9476", "limit.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "limit.png would be 10001 pixels tall, more than 10000" in result.stdout
     assert not (tmp_path / "limit.png").exists()
 
 
 # A port of a type for simulation is one dashed line, without the bus slash: here, two dashed lines and the slash of d,
-# all in the -fg color.
+# all in the --foreground-color.
 def test_types_for_simulation_are_dashed(tmp_path):
     ports = "t : in time; d : in bit_vector(7 downto 0); r : out real"
     (tmp_path / "sim.vhd").write_text("entity sim is\n  port (%s);\nend sim;\n" % ports)
-    result = run("pyV2S.py", "-ftsvg", "-fgred", "sim.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "svg", "--foreground-color", "red", "sim.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     svg = (tmp_path / "sim.svg").read_text()
     assert svg.count("stroke-dasharray") == 2
@@ -209,7 +210,7 @@ def test_json_of_the_ports(tmp_path):
              "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
              "n : out natural range 0 to 255; m : out integer range 0 to DEPTH; t : in t_arr(0 to 3)(7 downto 0)")
     (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
-    result = run("pyV2S.py", "-ftjson", "e.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "json", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == "The JSON was generated and named : e.json\n"
     assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
@@ -234,14 +235,14 @@ def test_json_of_the_ports(tmp_path):
 
 
 # A file without an entity, as a package, gives no file and no error; the files after it are drawn.
-@pytest.mark.parametrize("fmt", ["-ftsvg", "-ftjson"])
+@pytest.mark.parametrize("fmt", ["svg", "json"])
 def test_file_without_an_entity(tmp_path, fmt):
     (tmp_path / "p.vhd").write_text("package p is\n  constant N : natural := 8;\nend package;\n")
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
-    result = run("pyV2S.py", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.splitlines()[0] == "No entity in p.vhd: nothing is written"
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt[3:], "e.vhd", "p.vhd"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
@@ -264,6 +265,6 @@ def test_pdf_embeds_jura(tmp_path):
 # The page of tall.vhd, written as a PNG, is longer than its PDF.
 def test_pdf_ends_with_eof(tmp_path):
     write_tall_entity(tmp_path)
-    result = run("pyV2S.py", "-ftpdf", "tall.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "pdf", "tall.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "tall.pdf").read_bytes().rstrip().endswith(b"%%EOF")

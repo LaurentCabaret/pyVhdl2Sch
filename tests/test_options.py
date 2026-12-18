@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import pytest
 
+from pyvhdl2sch import __version__
 from pyvhdl2sch.tools.options import Options
 
 
@@ -16,10 +19,38 @@ def test_file_only_keeps_defaults():
 
 
 def test_usage_example():
-    options = analyse("-v", "-ftpng", "-w1000", "-fgred", "-bgblue", "testfile.vhd")
+    options = analyse("-v", "--format", "png", "-w", "1000", "--foreground-color", "red",
+                      "--background-color", "blue", "testfile.vhd")
     assert options.files == ["testfile.vhd"]
     assert (options.verbose, options.format, options.width) == (True, "png", 1000)
     assert (options.color, options.background_color) == ("red", "blue")
+
+
+def test_long_options_take_their_value_after_equals():
+    options = analyse("--verbose", "--format=svg", "--width=800", "--foreground-color=#caf",
+                      "--background-color=#123456", "demo.vhd")
+    assert (options.verbose, options.format, options.width) == (True, "svg", 800)
+    assert (options.color, options.background_color) == ("#caf", "#123456")
+
+
+def test_short_options_can_be_grouped():
+    options = analyse("-vw1000", "demo.vhd")
+    assert (options.verbose, options.width) == (True, 1000)
+
+
+def test_options_can_follow_the_files():
+    options = analyse("a.vhd", "--format", "svg", "b.vhd")
+    assert (options.files, options.format) == (["a.vhd", "b.vhd"], "svg")
+
+
+# After "--", even "-h" and "-v" are files.
+@pytest.mark.parametrize("args, files", [
+    (["--", "-odd.vhd", "-h", "-v"], ["-odd.vhd", "-h", "-v"]),
+    (["a.vhd", "--", "-b.vhd", "-v"], ["a.vhd", "-b.vhd", "-v"]),
+])
+def test_double_dash_ends_the_options(args, files):
+    options = analyse(*args)
+    assert (options.files, options.verbose) == (files, False)
 
 
 # Names that contain an option prefix: "-v" in top-v2.vhd, "-w" in my-work/a.vhd.
@@ -30,57 +61,86 @@ def test_dash_inside_a_file_name(path):
     assert options.verbose is False
 
 
-# Colors that start with "f" or "g", or end with "f"; red and #123456 are the help examples.
-@pytest.mark.parametrize("arg, color", [
-    ("-fgred", "red"),
-    ("-fg#123456", "#123456"),
-    ("-fg#caf", "#caf"),
-    ("-fggreen", "green"),
-    ("-fgfuchsia", "fuchsia"),
-])
-def test_fg_color(arg, color):
-    assert analyse(arg, "demo.vhd").color == color
-
-
-# Except -x, each argument contains an option but does not start with it.
-@pytest.mark.parametrize("arg", ["-x", "-verbose", "--fgred", "--bgblue", "--ftsvg", "--width=800"])
+@pytest.mark.parametrize("arg", ["-x", "--fgred", "--width800"])
 def test_unknown_option_is_a_usage_error(capsys, arg):
     with pytest.raises(SystemExit) as error:
         analyse(arg, "demo.vhd")
     assert error.value.code == 2
-    assert "Unknown option: %s" % arg in capsys.readouterr().out
+    assert "pyV2S: error: unrecognized arguments: %s" % arg in capsys.readouterr().err
+
+
+def test_syntax_before_v0_4_0_gives_the_new_one(capsys):
+    with pytest.raises(SystemExit) as error:
+        analyse("-v", "-fgred", "-bg#eef4fb", "-ftpng", "-w1000", "-fg", "-fg=red", "-ftjpg", "demo.vhd")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert err.startswith("usage: pyV2S")
+    assert err.splitlines()[-6:] == [
+        "pyV2S: error: -fgred is the syntax before v0.4.0, use --foreground-color=red",
+        "pyV2S: error: -bg#eef4fb is the syntax before v0.4.0, use --background-color=#eef4fb",
+        "pyV2S: error: -ftpng is the syntax before v0.4.0, use --format=png",
+        "pyV2S: error: -fg is the syntax before v0.4.0, use --foreground-color COLOR",
+        "pyV2S: error: -fg=red is the syntax before v0.4.0, use --foreground-color=red",
+        "pyV2S: error: -ftjpg is the syntax before v0.4.0, use --format FORMAT",
+    ]
+
+
+def test_file_after_double_dash_is_not_an_old_option():
+    assert analyse("--", "-fgate.vhd").files == ["-fgate.vhd"]
 
 
 # Help wins over the other arguments, valid or not.
-@pytest.mark.parametrize("args", [["-h"], ["--help"], ["-ftjpg", "--help", "demo.vhd"]])
+@pytest.mark.parametrize("args", [["-h"], ["--help"], ["--format", "jpg", "--help", "demo.vhd"]])
 def test_help_exits_with_0(capsys, args):
     with pytest.raises(SystemExit) as error:
         analyse(*args)
     assert error.value.code == 0
     out = capsys.readouterr().out
-    assert "Usage" in out
-    assert "Unknown" not in out
+    assert out.startswith("usage: pyV2S")
+    assert "error" not in out
+    assert out.splitlines()[-2:] == ["Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>",
+                                     "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>"]
 
 
-@pytest.mark.parametrize("arg, message", [
-    ("-fg", "Missing value: -fg"),
-    ("-bg", "Missing value: -bg"),
-    ("-ft", "Missing value: -ft"),
-    ("-w", "Missing value: -w"),
-    ("-ftjpg", "Unknown format: -ftjpg"),
-    ("-ftps", "Unknown format: -ftps"),
-    ("-wabc", "Invalid width: -wabc"),
-    ("-w0", "Invalid width: -w0"),
-    ("-w-5", "Invalid width: -w-5"),
-    ("-w1.5", "Invalid width: -w1.5"),
-    ("-w10001", "Invalid width: -w10001"),
-    pytest.param("-w" + "1" * 5000, "Invalid width: -w111", id="width of 5000 digits"),
+# The option is last: before a file, it would take the file as its value.
+@pytest.mark.parametrize("args, message", [
+    (["--format"], "argument --format: expected one argument"),
+    (["--foreground-color"], "argument --foreground-color: expected one argument"),
+    (["--background-color"], "argument --background-color: expected one argument"),
+    (["-w"], "argument -w/--width: expected one argument"),
+    (["--foreground-color="], "argument --foreground-color: empty color"),
+    (["--background-color", ""], "argument --background-color: empty color"),
+    (["--format", "jpg"], "argument --format: unknown format: jpg (choose from pdf, svg, png, json)"),
+    (["--format", "ps"], "unknown format: ps"),
+    (["-wabc"], "argument -w/--width: invalid width: abc (from 1 to 10000)"),
+    (["-w0"], "invalid width: 0"),
+    (["-w-5"], "invalid width: -5"),
+    (["-w", "-5"], "invalid width: -5"),
+    (["-w1.5"], "invalid width: 1.5"),
+    (["-w10001"], "invalid width: 10001"),
+    pytest.param(["-w" + "1" * 5000], "invalid width: 111", id="width of 5000 digits"),
 ])
-def test_invalid_value_is_a_usage_error(capsys, arg, message):
+def test_invalid_value_is_a_usage_error(capsys, args, message):
     with pytest.raises(SystemExit) as error:
-        analyse(arg, "demo.vhd")
+        analyse("demo.vhd", *args)
     assert error.value.code == 2
-    assert message in capsys.readouterr().out
+    assert message in capsys.readouterr().err
+
+
+# Version wins over the other arguments, valid or not.
+@pytest.mark.parametrize("args", [["--version"], ["--format", "jpg", "--version", "demo.vhd"]])
+def test_version_exits_with_0(capsys, args):
+    with pytest.raises(SystemExit) as error:
+        analyse(*args)
+    assert error.value.code == 0
+    licence = (Path(__file__).parent.parent / "LICENCE").read_text().splitlines()[0]
+    assert capsys.readouterr().out.splitlines() == [
+        "pyV2S (pyVhdl2Sch) %s" % __version__, licence,
+        "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>"]
+
+
+def test_version_after_double_dash_is_a_file():
+    assert analyse("--", "--version").files == ["--version"]
 
 
 @pytest.mark.parametrize("arg, width", [
@@ -91,4 +151,4 @@ def test_width_limits(arg, width):
 
 
 def test_format_case_is_ignored():
-    assert analyse("-ftSVG", "demo.vhd").format == "SVG"
+    assert analyse("--format", "SVG", "demo.vhd").format == "SVG"

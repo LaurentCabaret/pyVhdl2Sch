@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyVhdl2Sch"
-version = "0.3.0"
+dynamic = ["version"]
 requires-python = ">=3.11"
 dependencies = ["typst==0.15.2", "colour"]
 
@@ -21,6 +21,10 @@ packages = [
     "pyvhdl2sch.tools",
     "pyvhdl2sch.vhdl_objects",
 ]
+
+[tool.setuptools.dynamic]
+# pyV2S.py also runs from a clone, not installed: the version is read in the package itself.
+version = {attr = "pyvhdl2sch.__version__"}
 
 [tool.setuptools.package-data]
 pyvhdl2sch = ["demo.vhd"]
