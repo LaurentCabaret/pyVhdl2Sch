@@ -149,6 +149,7 @@ The PDF has a very narrow bounding box, so you can include it in a LaTeX documen
 Options
 -------
   * `-h`, `--help` : show the usage
+  * `--version` : show the version, its copyright and its licence
   * `-v`, `--verbose` : verbose mode
   * `--format FORMAT` : output format
     * `pdf` (default)

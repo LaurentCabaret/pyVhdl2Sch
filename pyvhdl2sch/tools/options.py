@@ -5,11 +5,18 @@ import argparse
 import os
 import sys
 
+from pyvhdl2sch import __version__
+
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
 MAX_PNG_SIDE = 10000
 
 FORMATS = ("pdf", "svg", "png", "json")
+
+# The version, its copyright and its licence, as GNU asks; the copyright is the first line of LICENCE.
+VERSION = ("pyV2S (pyVhdl2Sch) %s\n"
+           "Copyright (c) 2014-2026, Laurent Cabaret\n"
+           "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>" % __version__)
 
 # The options before v0.4.0, which glued their value, as -fgred, and the options and values that replace them.
 OLD_OPTIONS = {"-fg": ("--foreground-color", "COLOR"), "-bg": ("--background-color", "COLOR"),
@@ -69,6 +76,7 @@ def make_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")
+    parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--format", type=output_format, default="pdf",
                         help="output format: pdf (default), svg, png, or json for the entity and its ports, "
                              "without the drawing")
@@ -105,11 +113,13 @@ class Options:
             self.no_args_go_demo()
             return
         parser = make_parser()
-        # Help wins over the other arguments, valid or not, as GNU asks; after "--", "-h" is a file.
+        # Help, then version, win over the other arguments, valid or not, as GNU asks; after "--", they are files.
         options = args[1:args.index("--")] if "--" in args else args[1:]
         if "-h" in options or "--help" in options:
             parser.print_help()
             sys.exit(0)
+        if "--version" in options:
+            parser.parse_args(["--version"])
         messages = old_syntax(options)
         if messages:
             parser.print_usage(sys.stderr)

@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import pytest
 
+from pyvhdl2sch import __version__
 from pyvhdl2sch.tools.options import Options
 
 
@@ -120,6 +123,22 @@ def test_invalid_value_is_a_usage_error(capsys, args, message):
         analyse("demo.vhd", *args)
     assert error.value.code == 2
     assert message in capsys.readouterr().err
+
+
+# Version wins over the other arguments, valid or not.
+@pytest.mark.parametrize("args", [["--version"], ["--format", "jpg", "--version", "demo.vhd"]])
+def test_version_exits_with_0(capsys, args):
+    with pytest.raises(SystemExit) as error:
+        analyse(*args)
+    assert error.value.code == 0
+    licence = (Path(__file__).parent.parent / "LICENCE").read_text().splitlines()[0]
+    assert capsys.readouterr().out.splitlines() == [
+        "pyV2S (pyVhdl2Sch) %s" % __version__, licence,
+        "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>"]
+
+
+def test_version_after_double_dash_is_a_file():
+    assert analyse("--", "--version").files == ["--version"]
 
 
 @pytest.mark.parametrize("arg, width", [
