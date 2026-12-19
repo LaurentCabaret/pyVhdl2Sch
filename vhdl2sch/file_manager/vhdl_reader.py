@@ -3,6 +3,7 @@
 
 import os
 import re
+import sys
 from vhdl2sch.vhdl_objects.entity import Entity
 from vhdl2sch.vhdl_objects.wire import INTEGERS, Wire
 from vhdl2sch.tools.messages import report
@@ -340,21 +341,23 @@ class Vhdl_reader:
         return clean_line
 
     def verbose(self):
-        print(("input file: %s" % self.filename))
-        print(("entity name: %s" % self.entity.name))
-        print(("%d inputs" % len(self.entity.inputs)))
+        """The ports read, on stderr: stdout keeps only the names of the files written."""
+        sys.stdout.flush()
+        print("input file: %s" % self.filename, file=sys.stderr)
+        print("entity name: %s" % self.entity.name, file=sys.stderr)
+        print("%d inputs" % len(self.entity.inputs), file=sys.stderr)
         for i in range(0, len(self.entity.inputs)):
             self.entity.inputs[i].verbose()
 
-        print(("%d outputs" % len(self.entity.outputs)))
+        print("%d outputs" % len(self.entity.outputs), file=sys.stderr)
         for i in range(0, len(self.entity.outputs)):
             self.entity.outputs[i].verbose()
 
-        print(("%d inouts" % len(self.entity.inouts)))
+        print("%d inouts" % len(self.entity.inouts), file=sys.stderr)
         for i in range(0, len(self.entity.inouts)):
             self.entity.inouts[i].verbose()
 
-        print("%d linkages" % len(self.entity.linkages))
+        print("%d linkages" % len(self.entity.linkages), file=sys.stderr)
         for wire in self.entity.linkages:
             wire.verbose()
 

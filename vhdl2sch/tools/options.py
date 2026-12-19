@@ -79,7 +79,7 @@ def make_parser():
                "vhdl2sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
-    parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")
+    parser.add_argument("-v", "--verbose", action="store_true", help="list the ports read, on stderr")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--format", type=output_format, default="pdf",
                         help="output format: pdf (default), svg, png, or json for the entity and its ports, "

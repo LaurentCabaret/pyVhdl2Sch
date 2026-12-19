@@ -41,7 +41,7 @@ def main():
         try:
             if options.format.lower() == "json":
                 write_json(options.filename, reader.entity)
-                print("The JSON was generated and named : %s" % options.filename)
+                print(options.filename)
                 continue
             drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
                                options.format, reader.entity, options)
@@ -55,6 +55,6 @@ def main():
             status = 1
             continue
 
-        print(("The schematic was generated and named : %s." % reader.entity.name + "%s" % options.format))
+        print(options.filename)
 
     sys.exit(status)

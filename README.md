@@ -50,9 +50,9 @@ end adc_model;
 ```
 
     $ vhdl2sch --format svg adc_model.vhd
-    Port vin: real is not synthesisable, so it is drawn as a dashed line labelled real
-    Port status: the width of adc_status_t is not known, so it is labelled adc_status_t
-    The schematic was generated and named : adc_model.svg
+    vhdl2sch: adc_model.vhd: port vin: real is not synthesisable, so it is drawn as a dashed line labelled real
+    vhdl2sch: adc_model.vhd: port status: the width of adc_status_t is not known, so it is labelled adc_status_t
+    adc_model.svg
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
 
@@ -144,7 +144,7 @@ Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs 
 
 vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, vhdl2sch draws a demo entity.
 
-The names of the files written go to the standard output. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`: `vhdl2sch *.vhd > log` keeps them on the screen.
+The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
 
 vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and vhdl2sch says so.
 
@@ -154,7 +154,7 @@ Options
 -------
   * `-h`, `--help` : show the usage
   * `--version` : show the version, its copyright and its licence
-  * `-v`, `--verbose` : verbose mode
+  * `-v`, `--verbose` : list the ports read, on the standard error
   * `--format FORMAT` : output format
     * `pdf` (default)
     * `png`

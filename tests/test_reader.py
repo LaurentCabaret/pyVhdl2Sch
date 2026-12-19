@@ -84,7 +84,7 @@ def test_verbose_lists_the_linkage_ports(tmp_path, capsys):
     path = tmp_path / "e.vhd"
     path.write_text("entity e is\n  port (a : in std_logic; v : linkage std_logic);\nend e;\n")
     Vhdl_reader(str(path), Options()).verbose()
-    assert capsys.readouterr().out.splitlines()[-2:] == ["1 linkages", " Wire: v - dir: linkage - type: std_logic"]
+    assert capsys.readouterr().err.splitlines()[-2:] == ["1 linkages", " Wire: v - dir: linkage - type: std_logic"]
 
 
 # Two names without a comma between them are not VHDL: the port is not read, with a line that says so. The other

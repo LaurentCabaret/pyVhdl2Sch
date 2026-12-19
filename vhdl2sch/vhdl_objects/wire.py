@@ -1,4 +1,5 @@
 import re
+import sys
 
 # The width of a port, by its type.
 ONE_WIRE = ("std_logic", "std_ulogic", "x01", "x01z", "ux01", "ux01z", "bit", "boolean")
@@ -148,4 +149,4 @@ class Wire:
         sentence += self.name
         sentence += " - dir: %s" % self.dir
         sentence += " - type: %s" % self.subtype()
-        print(sentence)
+        print(sentence, file=sys.stderr)

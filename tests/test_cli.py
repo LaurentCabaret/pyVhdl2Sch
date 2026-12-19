@@ -78,7 +78,7 @@ def test_demo_from_any_folder(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr.startswith("usage: vhdl2sch")
     assert result.stderr.endswith("\nvhdl2sch: no VHDL file given, so the demo entity is drawn\n")
-    assert result.stdout == "The schematic was generated and named : InputGate.pdf\n"
+    assert result.stdout == "InputGate.pdf\n"
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
@@ -112,7 +112,7 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
         (tmp_path / mode / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : %s std_logic);\nend;\n" % mode)
         result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / mode)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout == "The schematic was generated and named : e.svg\n"
+        assert result.stdout == "e.svg\n"
     assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
 
 
@@ -225,7 +225,7 @@ def test_json_of_the_ports(tmp_path):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
     result = run("pyV2S.py", "--format", "json", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "The JSON was generated and named : e.json\n"
+    assert result.stdout == "e.json\n"
     assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
         "format": "vhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
         {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
@@ -255,9 +255,25 @@ def test_messages_name_their_file_in_order(tmp_path):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert result.stdout.splitlines() == [
         "vhdl2sch: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
-        "The schematic was generated and named : a.svg",
+        "a.svg",
         "vhdl2sch: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
-        "The schematic was generated and named : b.svg"]
+        "b.svg"]
+
+
+# The ports read go to stderr, so that stdout keeps only the names of the files written, in order with them.
+def test_verbose_mode_writes_on_stderr(tmp_path):
+    for name in ("a", "b"):
+        (tmp_path / ("%s.vhd" % name)).write_text("entity %s is\n  port (d : in bit);\nend %s;\n" % (name, name))
+    result = run("pyV2S.py", "-v", "--format", "svg", "a.vhd", "b.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "a.svg\nb.svg\n"
+    merged = subprocess.run([str(ROOT / "pyV2S.py"), "-v", "--format", "svg", "a.vhd", "b.vhd"], cwd=tmp_path,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert merged.stdout.splitlines() == [
+        "input file: a.vhd", "entity name: a", "1 inputs", " Wire: d - dir: in - type: bit", "0 outputs", "0 inouts",
+        "0 linkages", "a.svg",
+        "input file: b.vhd", "entity name: b", "1 inputs", " Wire: d - dir: in - type: bit", "0 outputs", "0 inouts",
+        "0 linkages", "b.svg"]
 
 
 # A file without an entity, as a package, gives no file and no error; the files after it are drawn.
