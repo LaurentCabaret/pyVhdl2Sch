@@ -58,8 +58,8 @@ def test_schematic_of_a_dashed_file_name(tmp_path, path):
 
 def test_only_pyV2S_is_installed():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert project["project"]["scripts"] == {"pyV2S": "pyV2S:main"}
-    assert project["tool"]["setuptools"]["py-modules"] == ["pyV2S"]
+    assert project["project"]["scripts"] == {"pyV2S": "pyvhdl2sch.cli:main"}
+    assert "py-modules" not in project["tool"]["setuptools"]
 
 
 # Without any argument, the usage and a message go to stderr, as for an error, but the demo entity is drawn.
