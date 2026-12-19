@@ -30,13 +30,13 @@ jobs:
       # Not editable: the last step runs vhdl2sch as pipx installs it, from the wheel.
       - run: python3 -m pip install . pytest
       - run: make test
-      # Without a file, vhdl2sch draws the demo of the package; then the same file, as SVG and PNG.
+      # A file of the tests, drawn as PDF, SVG and PNG.
       # Without its Jura files, Typst would draw in another font, with no error: grep checks it.
       - name: Draw with the installed vhdl2sch, away from the repository
         run: |
           cd "$RUNNER_TEMP"
-          vhdl2sch
+          cp "$GITHUB_WORKSPACE/datas/test_files/demo.vhd" .
+          vhdl2sch demo.vhd
           grep -q -a +Jura-Medium InputGate.pdf
-          cp "$GITHUB_WORKSPACE/vhdl2sch/demo.vhd" .
           vhdl2sch --format svg demo.vhd
           vhdl2sch --format png demo.vhd

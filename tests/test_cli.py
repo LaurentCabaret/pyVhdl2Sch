@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "vhdl2sch" / "demo.vhd"
+DEMO = ROOT / "datas" / "test_files" / "demo.vhd"
 
 
 def run(script, *args, cwd):
@@ -72,14 +72,14 @@ def test_python_m_vhdl2sch_draws(tmp_path):
     assert (tmp_path / "InputGate.pdf").is_file()
 
 
-# Without any argument, the usage and a message go to stderr, as for an error, but the demo entity is drawn.
-def test_demo_from_any_folder(tmp_path):
+# Without any argument, the help goes to stderr, as for an error, and nothing is written.
+def test_no_argument_gives_the_help(tmp_path):
     result = run("pyV2S.py", cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.stdout == ""
     assert result.stderr.startswith("usage: vhdl2sch")
-    assert result.stderr.endswith("\nvhdl2sch: no VHDL file given, so the demo entity is drawn\n")
-    assert result.stdout == "InputGate.pdf\n"
-    assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
+    assert "Report bugs to:" in result.stderr
+    assert list(tmp_path.iterdir()) == []
 
 
 # CSS green is #008000, and #caf is #ccaaff.

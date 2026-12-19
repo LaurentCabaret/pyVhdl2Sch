@@ -36,6 +36,5 @@ packages = [
 version = {attr = "vhdl2sch.__version__"}
 
 [tool.setuptools.package-data]
-vhdl2sch = ["demo.vhd"]
 "vhdl2sch.fonts" = ["*.ttf", "OFL.txt"]
 "vhdl2sch.decorator" = ["schematic.typ"]

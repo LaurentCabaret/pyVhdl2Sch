@@ -2,11 +2,10 @@
 # -*- coding: utf-8 -*-
 
 import argparse
-import os
 import sys
 
 from vhdl2sch import __version__
-from vhdl2sch.tools.messages import PROG, report
+from vhdl2sch.tools.messages import PROG
 
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
@@ -70,8 +69,7 @@ def make_parser():
     parser = argparse.ArgumentParser(
         prog=PROG,
         description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
-                    "in a file named after the entity: myEntity.pdf by default. Without any\n"
-                    "argument, draw a demo entity.",
+                    "in a file named after the entity: myEntity.pdf by default.",
         epilog="example:\n  vhdl2sch -v --format png -w 1000 --foreground-color red \\\n"
                "        --background-color blue myVhdlfile.vhd\n\n"
                # Where to report bugs and the home page, as GNU asks.
@@ -105,16 +103,12 @@ class Options:
         self.files = []
         pass
 
-    def no_args_go_demo(self, parser):
-        parser.print_usage(sys.stderr)
-        report("no VHDL file given, so the demo entity is drawn")
-        self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
-
     def analyse_args(self, args):
         parser = make_parser()
+        # Without any argument, the help, as an error: nothing is written.
         if len(args) == 1:
-            self.no_args_go_demo(parser)
-            return
+            parser.print_help(sys.stderr)
+            sys.exit(2)
         # Help, then version, win over the other arguments, valid or not, as GNU asks; after "--", they are files.
         options = args[1:args.index("--")] if "--" in args else args[1:]
         if "-h" in options or "--help" in options:

@@ -1,1 +1,2 @@
 include pyV2S.py
+include datas/test_files/demo.vhd
