@@ -3,10 +3,10 @@
 
 import os
 import re
-from pyvhdl2sch.vhdl_objects.entity import Entity
-from pyvhdl2sch.vhdl_objects.wire import INTEGERS, Wire
-from pyvhdl2sch.tools.messages import report
-from pyvhdl2sch.tools.options import Options
+from vhdl2sch.vhdl_objects.entity import Entity
+from vhdl2sch.vhdl_objects.wire import INTEGERS, Wire
+from vhdl2sch.tools.messages import report
+from vhdl2sch.tools.options import Options
 
 # The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
 # begins a character.

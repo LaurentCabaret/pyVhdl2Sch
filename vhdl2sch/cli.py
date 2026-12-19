@@ -2,16 +2,16 @@
 
 import sys
 
-from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
-from pyvhdl2sch.decorator.jsonwriter import write_json
-from pyvhdl2sch.decorator.pdfdrawer import PdfDrawer
-from pyvhdl2sch.tools import messages
-from pyvhdl2sch.tools.messages import report
-from pyvhdl2sch.tools.options import Options
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from vhdl2sch.decorator.jsonwriter import write_json
+from vhdl2sch.decorator.pdfdrawer import PdfDrawer
+from vhdl2sch.tools import messages
+from vhdl2sch.tools.messages import report
+from vhdl2sch.tools.options import Options
 
 
 """
-pyVhdl2Sch takes a .vhd file and return a pdf : name_of_the_entity.pdf.
+vhdl2sch takes a .vhd file and return a pdf : name_of_the_entity.pdf.
 """
 
 

@@ -1,6 +1,6 @@
-pyVhdl2Sch
-==========
-pyVhdl2Sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
+vhdl2sch
+========
+vhdl2sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
 
 ```vhdl
 entity fifo is
@@ -22,9 +22,9 @@ end fifo;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo.svg" width="350" alt="The schematic of the entity fifo">
 
-`pyV2S fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic keeps its name, as `WIDTH`, and `natural range 0 to 255` gives 8 bits. `clk` is marked as a clock, from its name.
+`vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic keeps its name, as `WIDTH`, and `natural range 0 to 255` gives 8 bits. `clk` is marked as a clock, from its name.
 
-pyVhdl2Sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`pyvhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of Vhdl2Sch, which was based on Qt and LaTeX.
+vhdl2sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`vhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of the first Vhdl2Sch, which was based on Qt and LaTeX. Until 0.4.0, it was named pyVhdl2Sch, its command pyV2S, and its JSON format `pyvhdl2sch-entity`.
 
 Examples
 ========
@@ -49,7 +49,7 @@ entity adc_model is
 end adc_model;
 ```
 
-    $ pyV2S --format svg adc_model.vhd
+    $ vhdl2sch --format svg adc_model.vhd
     Port vin: real is not synthesisable, so it is drawn as a dashed line labelled real
     Port status: the width of adc_status_t is not known, so it is labelled adc_status_t
     The schematic was generated and named : adc_model.svg
@@ -60,17 +60,17 @@ A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A por
 
 Colors
 ------
-    pyV2S --format svg --foreground-color '#1f4e79' --background-color '#eef4fb' fifo.vhd
+    vhdl2sch --format svg --foreground-color '#1f4e79' --background-color '#eef4fb' fifo.vhd
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo-colors.svg" width="350" alt="The schematic of the entity fifo, dark blue on light blue">
 
 JSON
 ----
-`pyV2S --format json fifo.vhd` writes the entity and its ports in `fifo.json`, without the drawing. Two of its nine ports:
+`vhdl2sch --format json fifo.vhd` writes the entity and its ports in `fifo.json`, without the drawing. Two of its nine ports:
 
 ```
 {
-  "format": "pyvhdl2sch-entity",
+  "format": "vhdl2sch-entity",
   "version": "0.0",
   "entity": "fifo",
   "ports": [
@@ -111,13 +111,13 @@ The page of the PDF is the size of the drawing, so it goes in a LaTeX document a
 
 Install
 =======
-The CI tests pyVhdl2Sch on Ubuntu 24.04 and 26.04, and on macOS 15 and 26 on Apple Silicon. Other systems, Windows and Intel Macs among them, are not tested.
+The CI tests vhdl2sch on Ubuntu 24.04 and 26.04, and on macOS 15 and 26 on Apple Silicon. Other systems, Windows and Intel Macs among them, are not tested.
 
-pyVhdl2Sch needs Python 3.11 or later. pip installs what it needs with it: Typst and colour.
+vhdl2sch needs Python 3.11 or later. pip installs what it needs with it: Typst and colour.
 
-To use pyV2S from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
+To use vhdl2sch from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
-    pipx install pyVhdl2Sch
+    pipx install vhdl2sch
     pipx ensurepath
 
 Then open a new terminal.
@@ -134,17 +134,19 @@ How to use
 ==========
 Once installed with pipx, from any folder:
 
-    pyV2S myVhdlfile.vhd
+    vhdl2sch myVhdlfile.vhd
 
 or, from the repository, in the virtual environment:
 
     ./pyV2S.py myVhdlfile.vhd
 
-pyV2S reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, pyV2S draws a demo entity.
+Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs it too.
 
-The names of the files written go to the standard output. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `pyV2S: myVhdlfile.vhd: message`: `pyV2S *.vhd > log` keeps them on the screen.
+vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. A file without an entity, as a package, is skipped with a message. Without any argument, vhdl2sch draws a demo entity.
 
-pyV2S knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and pyV2S says so.
+The names of the files written go to the standard output. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`: `vhdl2sch *.vhd > log` keeps them on the screen.
+
+vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and vhdl2sch says so.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.
 
@@ -163,13 +165,13 @@ Options
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.
   * `--background-color COLOR` : background color, white by default
 
-The options changed in v0.4.0: `-fgred` is now `--foreground-color red`, `-bgblue` is `--background-color blue` and `-ftpng` is `--format png`. Given the old form, pyV2S stops and gives the new one.
+The options changed in v0.4.0: `-fgred` is now `--foreground-color red`, `-bgblue` is `--background-color blue` and `-ftpng` is `--format png`. Given the old form, vhdl2sch stops and gives the new one.
 
 An option takes its value as the next argument or after `=`: `--format png` or `--format=png`, `-w 1000` or `-w1000`. Options and files can come in any order; `--` ends the options, for a file whose name starts with `-`.
 
 Example:
 
-    pyV2S -v --format png -w 1000 --foreground-color red --background-color blue myVhdlfile.vhd
+    vhdl2sch -v --format png -w 1000 --foreground-color red --background-color blue myVhdlfile.vhd
 
 Tests
 =====

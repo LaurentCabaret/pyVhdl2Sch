@@ -10,9 +10,9 @@ import struct
 import typst
 from colour import Color
 
-from pyvhdl2sch.tools.messages import report
-from pyvhdl2sch.tools.options import MAX_PNG_SIDE
-from pyvhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
+from vhdl2sch.tools.messages import report
+from vhdl2sch.tools.options import MAX_PNG_SIDE
+from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")

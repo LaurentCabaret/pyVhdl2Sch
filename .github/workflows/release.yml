@@ -23,9 +23,9 @@ jobs:
       - run: twine check --strict dist/*
       # The wheel to publish, installed, draws the demo in its Jura font.
       - run: python3 -m pip install dist/*.whl
-      - run: cd "$RUNNER_TEMP" && pyV2S && grep -q -a +Jura-Medium InputGate.pdf
+      - run: cd "$RUNNER_TEMP" && vhdl2sch && grep -q -a +Jura-Medium InputGate.pdf
       # A file published on PyPI cannot be replaced: the tag v0.5.0 must publish 0.5.0, nothing else.
-      - run: test -f "dist/pyvhdl2sch-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+      - run: test -f "dist/vhdl2sch-${GITHUB_REF_NAME#v}-py3-none-any.whl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

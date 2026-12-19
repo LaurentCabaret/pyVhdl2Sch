@@ -1,8 +1,10 @@
 import json
+import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import tomllib
 import zlib
 from pathlib import Path
@@ -10,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "pyvhdl2sch" / "demo.vhd"
+DEMO = ROOT / "vhdl2sch" / "demo.vhd"
 
 
 def run(script, *args, cwd):
@@ -56,18 +58,26 @@ def test_schematic_of_a_dashed_file_name(tmp_path, path):
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
-def test_only_pyV2S_is_installed():
+def test_only_vhdl2sch_is_installed():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert project["project"]["scripts"] == {"pyV2S": "pyvhdl2sch.cli:main"}
+    assert project["project"]["scripts"] == {"vhdl2sch": "vhdl2sch.cli:main"}
     assert "py-modules" not in project["tool"]["setuptools"]
+
+
+def test_python_m_vhdl2sch_draws(tmp_path):
+    env = dict(os.environ, PYTHONPATH=str(ROOT))
+    result = subprocess.run([sys.executable, "-m", "vhdl2sch", str(DEMO)], cwd=tmp_path, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "InputGate.pdf").is_file()
 
 
 # Without any argument, the usage and a message go to stderr, as for an error, but the demo entity is drawn.
 def test_demo_from_any_folder(tmp_path):
     result = run("pyV2S.py", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr.startswith("usage: pyV2S")
-    assert result.stderr.endswith("\npyV2S: no VHDL file given, so the demo entity is drawn\n")
+    assert result.stderr.startswith("usage: vhdl2sch")
+    assert result.stderr.endswith("\nvhdl2sch: no VHDL file given, so the demo entity is drawn\n")
     assert result.stdout == "The schematic was generated and named : InputGate.pdf\n"
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
@@ -93,7 +103,7 @@ def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
 def test_unknown_color_is_reported(tmp_path, args, warning):
     result = run("pyV2S.py", *args, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: %s: %s\n" % (DEMO, warning)
+    assert result.stderr == "vhdl2sch: %s: %s\n" % (DEMO, warning)
 
 
 def test_linkage_port_is_drawn_as_an_inout(tmp_path):
@@ -109,8 +119,8 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
 def test_no_file_is_a_usage_error(tmp_path):
     result = run("pyV2S.py", "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
-    assert result.stderr.startswith("usage: pyV2S")
-    assert result.stderr.endswith("pyV2S: error: no VHDL file given\n")
+    assert result.stderr.startswith("usage: vhdl2sch")
+    assert result.stderr.endswith("vhdl2sch: error: no VHDL file given\n")
 
 
 @pytest.mark.parametrize("path, message", [("absent.vhd", "No such file or directory"), ("rtl", "Is a directory")])
@@ -118,7 +128,7 @@ def test_unreadable_file_is_reported(tmp_path, path, message):
     (tmp_path / "rtl").mkdir()
     result = run("pyV2S.py", path, cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: %s: %s\n" % (path, message)
+    assert result.stderr == "vhdl2sch: %s: %s\n" % (path, message)
 
 
 def test_files_after_an_unreadable_one_are_processed(tmp_path):
@@ -135,7 +145,7 @@ def test_output_that_cannot_be_written(tmp_path, fmt):
     result = run("pyV2S.py", "--format", fmt, str(DEMO), "b.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     # Typst adds "(os error 21)" for svg.
-    assert re.fullmatch(r"pyV2S: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
+    assert re.fullmatch(r"vhdl2sch: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
                         result.stderr)
     assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
 
@@ -178,7 +188,7 @@ def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "--format", "png", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert re.fullmatch(r"pyV2S: tall\.vhd: tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w\n", result.stderr)
+    assert re.fullmatch(r"vhdl2sch: tall\.vhd: tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w\n", result.stderr)
     assert not (tmp_path / "tall.png").exists()
     assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
 
@@ -189,7 +199,7 @@ def test_png_of_10001_pixels_is_refused(tmp_path):
     (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
     result = run("pyV2S.py", "--format", "png", "-w9476", "limit.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: limit.vhd: limit.png would be 10001 pixels tall, more than 10000: use a smaller -w\n"
+    assert result.stderr == "vhdl2sch: limit.vhd: limit.png would be 10001 pixels tall, more than 10000: use a smaller -w\n"
     assert not (tmp_path / "limit.png").exists()
 
 
@@ -217,7 +227,7 @@ def test_json_of_the_ports(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == "The JSON was generated and named : e.json\n"
     assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
-        "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
+        "format": "vhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
         {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
          "width": 1},
         {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "element_constraints": [],
@@ -244,9 +254,9 @@ def test_messages_name_their_file_in_order(tmp_path):
     result = subprocess.run([str(ROOT / "pyV2S.py"), "--format", "svg", "a.vhd", "b.vhd"], cwd=tmp_path,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert result.stdout.splitlines() == [
-        "pyV2S: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
+        "vhdl2sch: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
         "The schematic was generated and named : a.svg",
-        "pyV2S: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
+        "vhdl2sch: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
         "The schematic was generated and named : b.svg"]
 
 
@@ -257,7 +267,7 @@ def test_file_without_an_entity(tmp_path, fmt):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
     result = run("pyV2S.py", "--format", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: p.vhd: no entity, so nothing is written\n"
+    assert result.stderr == "vhdl2sch: p.vhd: no entity, so nothing is written\n"
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
@@ -270,7 +280,7 @@ def test_names_are_drawn_as_text(tmp_path):
     assert (tmp_path / "odd.pdf").is_file(), result.stdout + result.stderr
 
 
-# The PDF embeds the Jura shipped with pyVhdl2Sch, whatever the fonts of the system.
+# The PDF embeds the Jura shipped with vhdl2sch, whatever the fonts of the system.
 def test_pdf_embeds_jura(tmp_path):
     result = run("pyV2S.py", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr

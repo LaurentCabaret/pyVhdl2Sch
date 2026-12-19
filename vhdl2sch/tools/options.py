@@ -5,8 +5,8 @@ import argparse
 import os
 import sys
 
-from pyvhdl2sch import __version__
-from pyvhdl2sch.tools.messages import PROG, report
+from vhdl2sch import __version__
+from vhdl2sch.tools.messages import PROG, report
 
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
@@ -15,7 +15,7 @@ MAX_PNG_SIDE = 10000
 FORMATS = ("pdf", "svg", "png", "json")
 
 # The version, its copyright and its licence, as GNU asks; the copyright is the first line of LICENCE.
-VERSION = ("pyV2S (pyVhdl2Sch) %s\n"
+VERSION = ("vhdl2sch %s\n"
            "Copyright (c) 2014-2026, Laurent Cabaret\n"
            "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>" % __version__)
 
@@ -30,7 +30,7 @@ def old_syntax(args):
     for arg in args:
         for old, (new, metavar) in OLD_OPTIONS.items():
             if arg.startswith(old):
-                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format pyV2S cannot write, gives
+                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format vhdl2sch cannot write, gives
                 # "--format FORMAT".
                 value = arg[len(old):].lstrip("=")
                 if old == "-ft" and value.lower() not in FORMATS:
@@ -72,11 +72,11 @@ def make_parser():
         description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
                     "in a file named after the entity: myEntity.pdf by default. Without any\n"
                     "argument, draw a demo entity.",
-        epilog="example:\n  pyV2S -v --format png -w 1000 --foreground-color red \\\n"
+        epilog="example:\n  vhdl2sch -v --format png -w 1000 --foreground-color red \\\n"
                "        --background-color blue myVhdlfile.vhd\n\n"
                # Where to report bugs and the home page, as GNU asks.
                "Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>\n"
-               "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
+               "vhdl2sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")
@@ -126,7 +126,7 @@ class Options:
         if messages:
             parser.print_usage(sys.stderr)
             parser.exit(2, "".join("%s: error: %s\n" % (parser.prog, message) for message in messages))
-        # Intermixed: options may also follow the files, as in "pyV2S a.vhd --format svg b.vhd". The arguments after
+        # Intermixed: options may also follow the files, as in "vhdl2sch a.vhd --format svg b.vhd". The arguments after
         # "--" are files: they are kept out of argparse, which reads them as options in Python 3.11, in 3.12 before
         # 3.12.8 and in 3.13.0.
         namespace = parser.parse_intermixed_args(options)

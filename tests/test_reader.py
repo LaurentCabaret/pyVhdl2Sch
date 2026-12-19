@@ -1,9 +1,9 @@
 import pytest
 
-from pyvhdl2sch.decorator import pdfdrawer
-from pyvhdl2sch.file_manager.vhdl_reader import Vhdl_reader
-from pyvhdl2sch.tools.options import Options
-from pyvhdl2sch.vhdl_objects import wire as wire_module
+from vhdl2sch.decorator import pdfdrawer
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from vhdl2sch.tools.options import Options
+from vhdl2sch.vhdl_objects import wire as wire_module
 
 
 def read_ports(tmp_path, ports):
@@ -55,7 +55,7 @@ def test_other_entities_are_named(tmp_path, capsys):
                     "architecture rtl of first is\nbegin\n  u : entity work.second port map (b => a);\nend rtl;\n\n"
                     "entity second is\n  port (b : in std_logic);\nend second;\n\nentity third is\nend third;\n")
     entity = Vhdl_reader(str(path), Options()).entity
-    assert (entity.name, capsys.readouterr().err) == ("first", "pyV2S: only the first entity is read, first, not second, third\n")
+    assert (entity.name, capsys.readouterr().err) == ("first", "vhdl2sch: only the first entity is read, first, not second, third\n")
 
 
 def test_keywords_in_any_case(tmp_path):
@@ -93,8 +93,8 @@ def test_names_without_a_comma(tmp_path, capsys):
     assert read_ports(tmp_path, "a b : in std_logic; c, \\d e\\ f : in bit; q : out std_logic") == [
         ("c", "in", 1), ("q", "out", 1)]
     assert capsys.readouterr().err.splitlines() == [
-        'pyV2S: a b: one name is expected before ":", so it is not read as a port',
-        'pyV2S: \\d e\\ f: one name is expected before ":", so it is not read as a port']
+        'vhdl2sch: a b: one name is expected before ":", so it is not read as a port',
+        'vhdl2sch: \\d e\\ f: one name is expected before ":", so it is not read as a port']
 
 
 # A declaration without the ":" after its names is not VHDL either: none of its names is read, with a line.
@@ -102,13 +102,13 @@ def test_declaration_without_a_colon(tmp_path, capsys):
     ports = "g in bit; h bit; i, j in bit; k, l in bit := '0'; m; n, o in integer:=3; p in bit:='0'; q : out std_logic"
     assert read_ports(tmp_path, ports) == [("q", "out", 1)]
     assert capsys.readouterr().err.splitlines() == [
-        'pyV2S: g in bit: ":" is expected after the names, so it is not read as a port',
-        'pyV2S: h bit: ":" is expected after the names, so it is not read as a port',
-        'pyV2S: i, j in bit: ":" is expected after the names, so it is not read as a port',
-        "pyV2S: k, l in bit := '0': \":\" is expected after the names, so it is not read as a port",
-        'pyV2S: m: ":" is expected after the names, so it is not read as a port',
-        'pyV2S: n, o in integer :=3: ":" is expected after the names, so it is not read as a port',
-        "pyV2S: p in bit :='0': \":\" is expected after the names, so it is not read as a port"]
+        'vhdl2sch: g in bit: ":" is expected after the names, so it is not read as a port',
+        'vhdl2sch: h bit: ":" is expected after the names, so it is not read as a port',
+        'vhdl2sch: i, j in bit: ":" is expected after the names, so it is not read as a port',
+        "vhdl2sch: k, l in bit := '0': \":\" is expected after the names, so it is not read as a port",
+        'vhdl2sch: m: ":" is expected after the names, so it is not read as a port',
+        'vhdl2sch: n, o in integer :=3: ":" is expected after the names, so it is not read as a port',
+        "vhdl2sch: p in bit :='0': \":\" is expected after the names, so it is not read as a port"]
 
 
 # The integer literals of VHDL: based, with underscores, with an exponent, as in L10.vhd. The cases that
@@ -190,7 +190,7 @@ def test_unsupported_range_is_reported(tmp_path, bounds):
 # The message says why, without calling the VHDL wrong.
 def test_message_of_a_width_drawn_as_unknown(tmp_path, capsys):
     assert read_ports(tmp_path, "b : in std_logic_vector(t'range)") == [("b", "in", "????")]
-    assert capsys.readouterr().err == ("pyV2S: port b: the width of std_logic_vector(t'range) is not computed, "
+    assert capsys.readouterr().err == ("vhdl2sch: port b: the width of std_logic_vector(t'range) is not computed, "
                                        "so it is drawn as ????\n")
 
 
@@ -198,7 +198,7 @@ def test_message_of_a_width_drawn_as_unknown(tmp_path, capsys):
 def test_message_of_a_range_not_read(tmp_path, capsys):
     ports = read_ports(tmp_path, "a : in STD_LOGIC_VECTOR range 7 downto 0; q : out std_logic")
     assert ports == [("a", "in", "????"), ("q", "out", 1)]
-    assert capsys.readouterr().err == "pyV2S: port a: the range after STD_LOGIC_VECTOR is not read, so it is drawn as ????\n"
+    assert capsys.readouterr().err == "vhdl2sch: port a: the range after STD_LOGIC_VECTOR is not read, so it is drawn as ????\n"
 
 
 # A vector without a range, as in T6.vhd: its width is set where the entity is used.
@@ -206,8 +206,8 @@ def test_vector_without_a_range(tmp_path, capsys):
     ports = read_ports(tmp_path, "a : in unsigned; q : out STD_LOGIC_VECTOR")
     assert ports == [("a", "in", "unsigned"), ("q", "out", "std_logic_vector")]
     assert capsys.readouterr().err.splitlines() == [
-        "pyV2S: port a: unsigned has no range, so it is labelled unsigned",
-        "pyV2S: port q: STD_LOGIC_VECTOR has no range, so it is labelled std_logic_vector"]
+        "vhdl2sch: port a: unsigned has no range, so it is labelled unsigned",
+        "vhdl2sch: port q: STD_LOGIC_VECTOR has no range, so it is labelled std_logic_vector"]
 
 
 # The same, with a default value or "bus" after the type, and with its package.
@@ -232,9 +232,9 @@ def test_types_for_simulation(tmp_path, capsys):
     ports = read_ports(tmp_path, "t : in time; r : in REAL; d : out std.standard.delay_length")
     assert ports == [("t", "in", "time"), ("r", "in", "real"), ("d", "out", "std.standard.delay_length")]
     assert capsys.readouterr().err.splitlines() == [
-        "pyV2S: port t: time is not synthesisable, so it is drawn as a dashed line labelled time",
-        "pyV2S: port r: REAL is not synthesisable, so it is drawn as a dashed line labelled real",
-        "pyV2S: port d: std.standard.delay_length is not synthesisable, so it is drawn as a dashed line labelled "
+        "vhdl2sch: port t: time is not synthesisable, so it is drawn as a dashed line labelled time",
+        "vhdl2sch: port r: REAL is not synthesisable, so it is drawn as a dashed line labelled real",
+        "vhdl2sch: port d: std.standard.delay_length is not synthesisable, so it is drawn as a dashed line labelled "
         "std.standard.delay_length"]
 
 
@@ -283,13 +283,13 @@ def test_bits_of_a_range(words, bits):
 def test_real_with_a_negative_bound(tmp_path, capsys):
     ports = read_ports(tmp_path, "r : in real range -1.0 to 1.0; q : out std_logic")
     assert ports == [("r", "in", "real"), ("q", "out", 1)]
-    assert capsys.readouterr().err == "pyV2S: port r: real is not synthesisable, so it is drawn as a dashed line labelled real\n"
+    assert capsys.readouterr().err == "vhdl2sch: port r: real is not synthesisable, so it is drawn as a dashed line labelled real\n"
 
 
 def test_integer_of_unknown_width_is_drawn_as_unknown(tmp_path, capsys):
     ports = read_ports(tmp_path, "w : in integer range 1 to 2 ** (W); q : out std_logic")
     assert ports == [("w", "in", "????"), ("q", "out", 1)]
-    assert capsys.readouterr().err == "pyV2S: port w: the width of integer range 1 to 2 ** ( W ) is not computed, so it is drawn as ????\n"
+    assert capsys.readouterr().err == "vhdl2sch: port w: the width of integer range 1 to 2 ** ( W ) is not computed, so it is drawn as ????\n"
 
 
 # The width alone, without the drawing: None when it is not known, and no message.
@@ -329,7 +329,7 @@ def test_after_the_port_clause(tmp_path, rest):
 
 def test_message_of_a_type_of_unknown_width(tmp_path, capsys):
     assert read_ports(tmp_path, "d : in t_bytes(0 to 3)") == [("d", "in", "t_bytes")]
-    assert capsys.readouterr().err == "pyV2S: port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
+    assert capsys.readouterr().err == "vhdl2sch: port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
 
 
 # The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in
@@ -338,7 +338,7 @@ def test_label_of_an_extended_identifier(tmp_path, capsys):
     ports = read_ports(tmp_path, "a : in \\My T\\; b : in WORK.P.\\My T\\; c : in \\A\\\\B\\")
     assert ports == [("a", "in", "\\My T\\"), ("b", "in", "work.p.\\My T\\"), ("c", "in", "\\A\\\\B\\")]
     assert capsys.readouterr().err.splitlines()[0] == (
-        "pyV2S: port a: the width of \\My T\\ is not known, so it is labelled \\My T\\")
+        "vhdl2sch: port a: the width of \\My T\\ is not known, so it is labelled \\My T\\")
 
 
 # The other IEEE types, and a type written with its package.
@@ -563,5 +563,5 @@ def test_constraint_of_the_elements(tmp_path, capsys):
     assert [(wire.subtype(), pdfdrawer.label(wire)) for wire in entity.inputs] == [
         ("t_arr(0 to 3)(7 downto 0)", "t_arr"), ("t_arr(open)(N-1 downto 0)", "t_arr"),
         ("t_cube(0 to 1)(0 to 3)(7 downto 0)", "t_cube"), ("t_arr(0 to 3)", "t_arr")]
-    message = "pyV2S: port a: the width of t_arr(0 to 3)(7 downto 0) is not known, so it is labelled t_arr"
+    message = "vhdl2sch: port a: the width of t_arr(0 to 3)(7 downto 0) is not known, so it is labelled t_arr"
     assert message in capsys.readouterr().err
