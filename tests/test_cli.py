@@ -287,6 +287,40 @@ def test_file_without_an_entity(tmp_path, fmt):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
+# The types of the ports are read in the packages of the files given, and of the folders given with -L, as surf
+# declares sl and slv in StdRtlPkg. Without them, a message names the packages that are not read.
+def test_types_read_in_the_packages(tmp_path):
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "StdRtlPkg.vhd").write_text(
+        "library ieee;\nuse ieee.std_logic_1164.all;\npackage StdRtlPkg is\n  subtype sl is std_logic;\n"
+        "  subtype slv is std_logic_vector;\nend package StdRtlPkg;\n")
+    (tmp_path / "UartTx.vhd").write_text(
+        "library ieee;\nuse ieee.std_logic_1164.all;\nlibrary surf;\nuse surf.StdRtlPkg.all;\n"
+        "entity UartTx is\n  port (clk : in sl; wrData : in slv(7 downto 0); tx : out sl);\nend entity UartTx;\n")
+
+    def ports(*args):
+        result = run("pyV2S.py", "--format", "json", *args, cwd=tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        document = json.loads((tmp_path / "UartTx.json").read_text())
+        return [port["width"] for port in document["ports"]], result.stderr
+
+    assert ports("-L", "base", "UartTx.vhd") == ([1, 8, 1], "")
+    assert ports("UartTx.vhd", "base/StdRtlPkg.vhd") == (
+        [1, 8, 1], "vhdl2sch: base/StdRtlPkg.vhd: no entity, so nothing is written\n")
+    widths, messages = ports("UartTx.vhd")
+    assert widths == [None, None, None]
+    assert messages.splitlines()[0] == ("vhdl2sch: UartTx.vhd: package StdRtlPkg is not read, so the types it may "
+                                        "declare are drawn by their names: give its file, or its folder with -L")
+
+
+def test_library_that_is_not_a_folder(tmp_path):
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
+    result = run("pyV2S.py", "-L", "nowhere", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 2
+    assert result.stderr.splitlines()[-1] == "vhdl2sch: error: argument -L/--library: not a folder: nowhere"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.vhd"]
+
+
 # The file of an extended identifier takes its plain name, where any character other than a letter, a digit or _
 # becomes _: no backslash for a shell to read, no "/" to make a path. The JSON keeps the name as declared.
 @pytest.mark.parametrize("entity, name", [("\\ent A\\", "ent_A"), ("\\a/b\\", "a_b"), ("\\it's\\", "it_s"),

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import argparse
+import os
 import sys
 
 from vhdl2sch import __version__
@@ -65,11 +66,20 @@ def color(value):
     return value
 
 
+def folder(value):
+    """The folder as given; a path that is not a folder is refused."""
+    if not os.path.isdir(value):
+        raise argparse.ArgumentTypeError("not a folder: %s" % value)
+    return value
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         prog=PROG,
         description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
-                    "in a file named after the entity: myEntity.pdf by default.",
+                    "in a file named after the entity: myEntity.pdf by default.\n"
+                    "The types of the ports are read in the packages of the files given,\n"
+                    "and of the folders given with -L.",
         epilog="example:\n  vhdl2sch -v --format png -w 1000 --foreground-color red \\\n"
                "        --background-color blue myVhdlfile.vhd\n\n"
                # Where to report bugs and the home page, as GNU asks.
@@ -77,6 +87,9 @@ def make_parser():
                "vhdl2sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
+    parser.add_argument("-L", "--library", type=folder, action="append", default=[], metavar="FOLDER",
+                        help="read the packages of the VHDL files of FOLDER and of its subfolders, for the types "
+                             "of the ports; can be given more than once")
     parser.add_argument("-v", "--verbose", action="store_true", help="list the ports read, on stderr")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--format", type=output_format, default="pdf",
@@ -101,6 +114,7 @@ class Options:
         self.format = "pdf"
         self.width = 500
         self.files = []
+        self.libraries = []
         pass
 
     def analyse_args(self, args):
@@ -128,6 +142,7 @@ class Options:
         if not files:
             parser.error("no VHDL file given")
         self.files = files
+        self.libraries = namespace.library
         self.verbose = namespace.verbose
         self.format = namespace.format
         self.width = namespace.width

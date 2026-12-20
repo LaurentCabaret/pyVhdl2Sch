@@ -2,31 +2,16 @@
 # -*- coding: utf-8 -*-
 
 import os
-import re
 import sys
+from vhdl2sch.file_manager.lexer import clean, hide, key, read_text, show, uses_of
+from vhdl2sch.file_manager.library import Library
 from vhdl2sch.vhdl_objects.entity import Entity
-from vhdl2sch.vhdl_objects.wire import INTEGERS, Wire
+from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS, Wire
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import Options
 
-# The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
-# begins a character.
-BEFORE_A_CHARACTER = ("abs", "and", "downto", "else", "mod", "nand", "nor", "not", "or", "range", "rem", "rol", "ror",
-                      "sla", "sll", "sra", "srl", "to", "when", "xnor", "xor")
-# A comment, a string, a character, or an extended identifier, which can hold spaces, ";" or "--".
-# A comment ends at the end of the line, which a vertical tab or a form feed also marks; Python already reads a
-# carriage return as a new line.
-# The ' after a name or a ")" is that of an attribute or a qualified expression, as in t'('0'); after one of these
-# reserved words, it begins a character, as in true and';', range'a' to'z' or ';' when b else';'.
-LEXEMES = re.compile(r'--[^\n\v\f]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]|\\\\)*\\|\'(?:(?<![\w)\]\\]\')|%s).\''
-                     % "|".join(r"(?<=\b%s')" % word for word in BEFORE_A_CHARACTER), re.IGNORECASE)
-
-
-def plain(text):
-    """text with each extended identifier as its name: the backslashes around it only allow a space or another
-    character, and a doubled one inside stands for one. \\ent A\\ gives ent A, \\a\\\\b\\ gives a\\b. A string, a
-    character or a comment keeps its backslashes, as LEXEMES tells them."""
-    return LEXEMES.sub(lambda part: part[0][1:-1].replace("\\\\", "\\") if part[0][0] == "\\" else part[0], text)
+# The types whose width the drawing knows, or that it draws dashed.
+STANDARD = ONE_WIRE + INTEGERS + VECTORS + SIMULATION
 
 
 class Vhdl_reader:
@@ -35,7 +20,7 @@ class Vhdl_reader:
     Vhdl_reader take the .vhd file and return a full entity
     """
 
-    def __init__(self, filename, options):
+    def __init__(self, filename, options, library=None):
         self.state = "start_parsing"
         self.lib_part = ""
         self.entity_part = ""
@@ -52,8 +37,15 @@ class Vhdl_reader:
         self.entity = Entity()
         self.other_entities = []
         self.parse_vhdl_file()
+        # The packages that declare the types of the ports: by default, those of the file itself.
+        if library is None:
+            library = Library()
+            library.read_text(self.text)
+        self.library = library
+        self.uses = self.context_uses()
         self.parse_generics()
         self.parse_entity_part()
+        self.report_unread_packages()
         if self.other_entities:
             report("only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
 
@@ -67,7 +59,8 @@ class Vhdl_reader:
 
     def parse_vhdl_file(self):
         vhdl_part = ""
-        for raw_line in self.hide_literals(self.read_file()).split("\n"):
+        self.text = self.read_file()
+        for raw_line in self.hide_literals(self.text).split("\n"):
             # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
             # put all the file on one line
@@ -164,11 +157,12 @@ class Vhdl_reader:
             for name in " ".join(names).split(","):
                 if len(name.split()) == 1:
                     wire = self.read_declaration(name + " : " + subtype)[0]
+                    self.resolve(wire)
                     self.generics[self.key(wire.name)] = wire
 
     def key(self, name):
         """name as VHDL compares it: a basic identifier without its case, an extended identifier as written."""
-        return name if name.startswith("\\") else name.lower()
+        return key(name)
 
     def parse_entity_part(self):
         state = "start_parsing"
@@ -229,6 +223,7 @@ class Vhdl_reader:
         Extract a port from a line of VHDL code: its name, mode, resolution, type and constraint, as written
         """
         wire, mode = self.read_declaration(vhdl_wire_line)
+        self.resolve(wire)
         if mode == "in":
             self.entity.add_input(wire)
 
@@ -246,7 +241,11 @@ class Vhdl_reader:
         The Wire of a port or a generic constant declared in a line of VHDL code, "name : mode subtype", and its mode,
         in small letters: "in" when the line has none.
         """
-        vhdl_wire_words = [self.show_literals(word) for word in vhdl_wire_line.split()]
+        return self.read_words([self.show_literals(word) for word in vhdl_wire_line.split()])
+
+    def read_words(self, vhdl_wire_words):
+        """read_declaration, for the words of the line, with their literals."""
+        vhdl_wire_words = list(vhdl_wire_words)
         # A port declared without a mode is an input.
         if vhdl_wire_words[2].lower() not in ("in", "out", "inout", "buffer", "linkage"):
             vhdl_wire_words.insert(2, "in")
@@ -270,10 +269,12 @@ class Vhdl_reader:
             element_constraints.append(level)
             rest = rest[len(level) + 2:]
             level = self.constraint(rest)
-        # An integer can have a range, as "natural range 0 to 7", up to ":=", cut as ": =", "bus" or the end.
+        # An integer can have a range, as "natural range 0 to 7", up to ":=", cut as ": =", "bus" or the end; so can
+        # a type of a package, which may come to an integer.
         integer_range = None
         type_name = vhdl_wire_words[3].lower().rsplit(".", 1)[-1]
-        if type_name in INTEGERS and after_type[:1] and after_type[0].lower() == "range":
+        if ((type_name in INTEGERS or type_name not in STANDARD) and after_type[:1]
+                and after_type[0].lower() == "range"):
             ends = [i for i, word in enumerate(after_type) if word.lower() in (":", "bus")]
             integer_range = after_type[1:ends[0] if ends else len(after_type)]
         # Without a constraint, the type is followed by ":=", cut as ": =", by "bus" or by nothing. Other words, as
@@ -287,6 +288,126 @@ class Vhdl_reader:
         if tick and attribute.lower() == "subtype":
             wire.subtype_of = self.generics.get(self.key(prefix))
         return wire, vhdl_wire_words[2].lower()
+
+    def context_uses(self):
+        """The (library, package, item) of the use clauses that precede the entity, after the end of any design unit
+        before it."""
+        uses = []
+        for statement in self.lib_part.split("\n"):
+            words = [self.show_literals(word) for word in statement.split()]
+            lower = [word.lower() for word in words]
+            if lower[:1] == ["use"]:
+                uses += uses_of(words[1:])
+            elif lower[:1] in (["end"], ["package"], ["architecture"], ["configuration"]):
+                uses = []
+        return uses
+
+    def resolve(self, wire):
+        """When the type of wire is declared in a package of the library, made visible by the use clauses of the
+        entity, sets wire.base to a Wire of the standard type it comes to, with the constraint that applies:
+        that of wire, or else that of the declaration. A type that does not come to one wire, a vector of one wire
+        elements or an integer, as a record, an enumeration or an array of vectors, is left as it is."""
+        if (wire.subtype_of is not None or "'" in wire.type_mark
+                or wire.type_mark.lower().rsplit(".", 1)[-1] in STANDARD):
+            return
+        found = self.base_type(wire.type_mark, self.uses, wire.constraint, wire.integer_range, 0)
+        if found is None:
+            return
+        type_mark, constraint, integer_range = found
+        range_unread = wire.range_unread and constraint is None
+        # A range written after a type that comes to a vector, as slv range 7 downto 0, is not read.
+        if wire.integer_range is not None and type_mark.lower().rsplit(".", 1)[-1] not in INTEGERS:
+            range_unread, integer_range = constraint is None, None
+        wire.base = Wire(wire.name, type_mark, constraint, None, range_unread, integer_range, wire.element_constraints)
+
+    def base_type(self, type_mark, uses, constraint, integer_range, depth):
+        """The standard type that type_mark comes to, through the declarations of the library, with the constraint
+        and the integer range that apply, the outer ones first: (type, constraint, integer range), or None.
+        An array of one wire elements comes to std_logic_vector; a type of integer range to integer, of real range
+        to real, a physical type to time."""
+        if type_mark.lower().rsplit(".", 1)[-1] in STANDARD:
+            return type_mark, constraint, integer_range
+        # A declaration that names itself, directly or not, is not followed forever.
+        if depth > 16:
+            return None
+        found = self.library.find(type_mark, uses)
+        if found is None:
+            return None
+        words, package = found
+        lower = [word.lower() for word in words]
+        if lower[:1] == ["array"]:
+            index = self.constraint(words[1:])
+            rest = words[len(index) + 3:] if index is not None else []
+            # An array of more than one index, as array (natural range <>, natural range <>) of std_logic, is not a
+            # vector: it keeps its name.
+            if len(rest) < 2 or rest[0].lower() != "of" or not self.is_name(rest[1]) or self.top_level_comma(index):
+                return None
+            # The index is a range of integers, as (0 to 7), (natural range <>) or (natural range 0 to 7); an index
+            # of an enumeration, as (state) or (state range idle to run), keeps the name of the array.
+            lower_index = [word.lower() for word in index]
+            if "range" in lower_index:
+                if lower_index.index("range") != 1 or lower_index[0].rsplit(".", 1)[-1] not in INTEGERS:
+                    return None
+            elif "to" not in lower_index and "downto" not in lower_index:
+                return None
+            elif any(word.startswith("'") or key(word) in self.library.literals for word in index):
+                return None
+            element = self.read_words(["e", ":", "in"] + rest[1:])[0]
+            base = self.base_type(element.type_mark, package.scope(), element.constraint, element.integer_range,
+                                  depth + 1)
+            if base is None or base[0].lower().rsplit(".", 1)[-1] not in ONE_WIRE:
+                return None
+            # Without "<>", the index gives the range, unless the port gives its own.
+            if "<>" not in index and constraint is None:
+                constraint = index
+            return "std_logic_vector", constraint, None
+        if lower[:1] == ["range"]:
+            if "units" in lower:
+                return "time", None, None
+            # A bound written as a real literal, as 5.0; work.c.MAXV is a name.
+            if any("." in word and word.lstrip("+-")[:1].isdigit() for word in words[1:]):
+                return "real", None, None
+            return "integer", None, integer_range if integer_range is not None else words[1:]
+        if not words or not self.is_name(words[0]) or lower[0] in ("record", "access", "file", "protected"):
+            return None
+        subtype = self.read_words(["e", ":", "in"] + words)[0]
+        return self.base_type(subtype.type_mark, package.scope(),
+                              constraint if constraint is not None else subtype.constraint,
+                              integer_range if integer_range is not None else subtype.integer_range, depth + 1)
+
+    def top_level_comma(self, words):
+        """True when words hold a "," outside parentheses, as the two indexes of (0 to 3, 7 downto 0)."""
+        depth = 0
+        for word in words:
+            for character in word:
+                depth += {"(": 1, ")": -1}.get(character, 0)
+                if character == "," and depth == 0:
+                    return True
+        return False
+
+    def report_unread_packages(self):
+        """A message when a port has a type that no package read declares, and the entity uses packages that are not
+        read, outside the libraries ieee and std: they may declare it."""
+        unknown = []
+        for wire in self.entity.ports:
+            type_mark = wire.standard().type_mark
+            if (type_mark.lower().rsplit(".", 1)[-1] not in STANDARD and "'" not in type_mark
+                    and self.library.find(type_mark, self.uses) is None):
+                unknown.append(wire)
+        unread = []
+        for library, package, item in self.uses:
+            if (library.lower() not in ("ieee", "std") and package.lower() != "all"
+                    and key(package) not in self.library.packages and key(package) not in self.library.instances
+                    and package not in unread):
+                unread.append(package)
+        if not unknown or not unread:
+            return
+        if len(unread) == 1:
+            report("package %s is not read, so the types it may declare are drawn by their names: give its file, "
+                   "or its folder with -L" % unread[0])
+        else:
+            report("packages %s are not read, so the types they may declare are drawn by their names: give their "
+                   "files, or their folders with -L" % ", ".join(unread))
 
     def is_name(self, word):
         """
@@ -315,37 +436,15 @@ class Vhdl_reader:
         text without its comments, and with its strings, characters and extended identifiers hidden in
         self.literals: each one is replaced by its number in the list, between two NUL characters.
         """
-        self.literals = []
-
-        def hide(match):
-            if match.group().startswith("--"):
-                return ""
-            # A comment between two words keeps them apart.
-            if match.group().startswith("/*"):
-                return " "
-            self.literals.append(match.group())
-            return "\0%d\0" % (len(self.literals) - 1)
-        return LEXEMES.sub(hide, text)
+        hidden, self.literals = hide(text)
+        return hidden
 
     def show_literals(self, word):
         """word with the literals that hide_literals hid in it."""
-        return re.sub("\0([0-9]+)\0", lambda match: self.literals[int(match.group(1))], word)
+        return show(word, self.literals)
 
     def clean_line(self, text):
-        clean_line = " ".join(text.split()) + " "
-        clean_line = clean_line.replace(':', ' : ')
-        clean_line = clean_line.replace('(', ' ( ')
-        clean_line = clean_line.replace(')', ' ) ')
-        clean_line = clean_line.replace(' -', '-')
-        clean_line = clean_line.replace('- ', '-')
-        clean_line = clean_line.replace(' +', '+')
-        clean_line = clean_line.replace('+ ', '+')
-        clean_line = clean_line.replace(' ;', ';')
-        clean_line = clean_line.replace('\n', '')
-        # A bound glued to the word before it, by its sign as in "(-1 downto -8)" or "range -128 to 127", or as a
-        # character hidden by hide_literals, as in "range'a' to'z'", is set apart from that word.
-        clean_line = re.sub(r"(?i)(\(|\bdownto|\bto|\brange)([-+\0])", r"\1 \2", clean_line)
-        return clean_line
+        return clean(text)
 
     def verbose(self):
         """The ports read, on stderr: stdout keeps only the names of the files written."""
@@ -375,11 +474,5 @@ class Vhdl_reader:
         The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
         self.encoding, the one that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text.
         """
-        self.encoding = "utf-8"
-        try:
-            with open(self.long_file_name, encoding=self.encoding) as file:
-                return file.read().removeprefix("\ufeff")
-        except UnicodeDecodeError:
-            self.encoding = "latin-1"
-            with open(self.long_file_name, encoding=self.encoding) as file:
-                return file.read()
+        text, self.encoding = read_text(self.long_file_name)
+        return text

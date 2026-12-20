@@ -3,7 +3,9 @@
 import re
 import sys
 
-from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader, plain
+from vhdl2sch.file_manager.library import Library
+from vhdl2sch.file_manager.lexer import plain
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from vhdl2sch.decorator.jsonwriter import write_json
 from vhdl2sch.decorator.pdfdrawer import PdfDrawer
 from vhdl2sch.tools import messages
@@ -28,12 +30,23 @@ def main():
 
     options.analyse_args(sys.argv)
 
+    # The packages of the files given, then those of the folders of -L: the first package of a name is kept.
+    library = Library()
+    for filename in options.files:
+        try:
+            library.read_file(filename)
+        except OSError:
+            # Reported below, with the file.
+            pass
+    for folder in options.libraries:
+        library.read_folder(folder)
+
     status = 0
     for i in range(0, len(options.files)):
         filename = options.files[i]
         messages.current_file = filename
         try:
-            reader = Vhdl_reader(filename, options)
+            reader = Vhdl_reader(filename, options, library)
         except OSError as error:
             report(error.strerror or error)
             status = 1

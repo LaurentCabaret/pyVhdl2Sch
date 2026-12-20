@@ -10,10 +10,10 @@ import struct
 import typst
 from colour import Color
 
-from vhdl2sch.file_manager.vhdl_reader import plain
+from vhdl2sch.file_manager.lexer import plain
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import MAX_PNG_SIDE
-from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
+from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -36,10 +36,6 @@ def png_height(width_pt, height_pt, width_px):
     return max(1, math.floor(f32(pixels_per_pt * f32(height_pt)) + 0.5))
 
 
-# GHDL 6.1.0 does not synthesise a port of these types.
-SIMULATION = ("real", "time", "delay_length")
-
-
 def lower_case(name):
     """name in small letters, but for its extended identifiers, whose case counts, as \\My T\\ in work.\\My T\\."""
     return re.sub(r"\\(?:[^\\]|\\\\)*\\|[^\\]+", lambda part: part[0] if part[0][0] == "\\" else part[0].lower(), name)
@@ -54,9 +50,11 @@ def label(wire):
     # Drawn plain, as the names: \My T\ as My T, \N\-1 downto 0 as N.
     if width is not None:
         return plain(width) if isinstance(width, str) else width
-    type_mark = lower_case(wire.type_mark)
     # The type is told by its name as written: \natural\ is not natural.
-    drawn = plain(type_mark)
+    drawn = plain(lower_case(wire.type_mark))
+    # The type the port comes to, through a package: slv is a vector.
+    declared = wire if wire.base is None else wire.base
+    type_mark = lower_case(declared.type_mark)
     if is_simulation(wire):
         report("port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
               % (wire.name, wire.subtype(), drawn))
@@ -66,11 +64,11 @@ def label(wire):
         return "????"
     if type_mark.rsplit(".", 1)[-1] in VECTORS:
         # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
-        if wire.range_unread:
+        if declared.range_unread:
             report("port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
             return "????"
         # Its width is set where the entity is used.
-        if wire.constraint is None:
+        if declared.constraint is None:
             report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), drawn))
             return drawn
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
@@ -82,7 +80,7 @@ def label(wire):
 def is_simulation(wire):
     """A port of a type of SIMULATION, or that takes the subtype of a generic of such a type, is drawn as one dashed
     line, labelled with its type."""
-    return wire.declared().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
+    return wire.standard().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
 
 
 # After "clk" or "clock", a word that says the port is not the clock itself: clkEn, axiClkRst, qpllRefClkLost.
@@ -147,7 +145,7 @@ class PdfDrawer:
         dashed = is_simulation(wire)
         # Only a type of one wire is drawn as one wire, or the subtype of a generic of such a type: a vector of one
         # element is a bus labelled 1.
-        one_wire = wire.declared().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
+        one_wire = wire.standard().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
             "name": plain(wire.name),
             "label": None if one_wire else "%s" % nb_wires,

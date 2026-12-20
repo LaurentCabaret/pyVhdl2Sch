@@ -56,7 +56,7 @@ end adc_model;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
 
-A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package of the project, as `adc_status_t`, is labelled with the name of its type. The inouts are drawn on the left, under the inputs.
+A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. The inouts are drawn on the left, under the inputs.
 
 Colors
 ------
@@ -142,11 +142,13 @@ or, from the repository, in the virtual environment:
 
 Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs it too.
 
-vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. A file without an entity, as a package, is skipped with a message.
+vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. A file without an entity, as a package, is skipped with a message; its packages are still read for the types they declare.
 
 The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
 
-vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`. A port of another type, such as a type declared in a package of the project, is labelled with the name of its type, and vhdl2sch says so.
+vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`.
+
+A type declared in a package of the project is drawn as its declaration says, when vhdl2sch reads that package: give its file with the others, or its folder with `-L`. With the surf library, `vhdl2sch -L surf UartWrapper.vhd` draws `sl`, which surf declares as a subtype of `std_logic`, as one wire, and `slv(7 downto 0)` as a bus of 8. Only the packages that the entity uses, in its `use` clauses, count, as in VHDL. vhdl2sch follows the subtypes, the arrays with one index of one-wire elements and the integer ranges. A record, an enumeration or an array of vectors keeps the name of its type, and vhdl2sch says so; when the entity uses a package that is not read, it says that too.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.
 
@@ -155,6 +157,7 @@ Options
   * `-h`, `--help` : show the usage
   * `--version` : show the version, its copyright and its licence
   * `-v`, `--verbose` : list the ports read, on the standard error
+  * `-L FOLDER`, `--library FOLDER` : read the packages of the VHDL files of FOLDER and of its subfolders, for the types of the ports. It can be given more than once. When two packages have the same name, the first one read is kept: those of the files given, then those of the folders, in the order of their names.
   * `--format FORMAT` : output format
     * `pdf` (default)
     * `png`

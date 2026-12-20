@@ -1,7 +1,9 @@
 import pytest
 
 from vhdl2sch.decorator import pdfdrawer
-from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader, plain
+from vhdl2sch.file_manager.lexer import plain
+from vhdl2sch.file_manager.library import Library
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
 from vhdl2sch.tools.options import Options
 from vhdl2sch.vhdl_objects import wire as wire_module
 
@@ -581,3 +583,233 @@ def test_constraint_of_the_elements(tmp_path, capsys):
         ("t_cube(0 to 1)(0 to 3)(7 downto 0)", "t_cube"), ("t_arr(0 to 3)", "t_arr")]
     message = "vhdl2sch: port a: the width of t_arr(0 to 3)(7 downto 0) is not known, so it is labelled t_arr"
     assert message in capsys.readouterr().err
+
+
+# The types that a package declares, made visible by a use clause, are drawn as their declarations say: a subtype of
+# std_logic as one wire, of a vector by its range, an array of one wire elements as a vector, an integer by the bits
+# of its range, a subtype of real dashed. A record, an enumeration or an array of more than one index keeps its name.
+PACKAGE = """library ieee;
+use ieee.std_logic_1164.all;
+package p is
+  subtype sl is std_logic;
+  subtype slv is std_logic_vector;
+  subtype word is slv(31 downto 0);
+  type bits is array (natural range <>) of sl;
+  type byte is array (0 to 7) of std_ulogic;
+  subtype count is natural range 0 to 15;
+  type level is range 0 to 255;
+  subtype volt is real range 0.0 to 5.0;
+  type rec is record
+    a : sl;
+    b : slv(3 downto 0);
+  end record;
+  type state is (idle, run);
+  type matrix is array (natural range <>, natural range <>) of sl;
+  function f (a : sl; b : slv) return sl;
+end package p;
+"""
+
+
+def test_types_of_a_package(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text(PACKAGE + "library ieee;\nuse ieee.std_logic_1164.all;\nuse work.p.all;\n"
+                    "entity e is\n  port (a : in sl; b : in slv(7 downto 0); c : in word; d : in bits(0 to 2);\n"
+                    "        g : in byte; h : in count; i : in level; j : in volt; k : in rec; m : in state;\n"
+                    "        n : in matrix(0 to 1, 0 to 3); q : out work.p.sl);\nend e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    drawn = [pdfdrawer.PdfDrawer.wire(wire) for wire in entity.ports]
+    assert [(port["name"], port["label"], port["bus"], port["dashed"]) for port in drawn] == [
+        ("a", None, False, False), ("b", "8", True, False), ("c", "32", True, False), ("d", "3", True, False),
+        ("g", "8", True, False), ("h", "4", True, False), ("i", "8", True, False), ("j", "volt", False, True),
+        ("k", "rec", True, False), ("m", "state", True, False), ("n", "matrix", True, False), ("q", None, False, False)]
+
+
+# Without a use clause that makes them visible, the types of a package keep their names; the use clauses of a design
+# unit before the entity are not the entity's. work.p.sl names its package; p.sl needs "use work.p" or "use work.all",
+# as GHDL asks.
+@pytest.mark.parametrize("use, labels", [("", ["sl", "p.sl", 1]), ("use work.p;\n", ["sl", 1, 1]),
+                                         ("use work.all;\n", ["sl", 1, 1])])
+def test_types_of_a_package_need_a_use_clause(tmp_path, use, labels):
+    path = tmp_path / "e.vhd"
+    path.write_text(PACKAGE + "use work.p.all;\npackage q is\nend package q;\n" + use +
+                    "entity e is\n  port (a : in sl; b : in p.sl; c : in work.p.sl);\nend e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [pdfdrawer.label(wire) for wire in entity.ports] == labels
+
+
+# A use clause can name one type only; a package can use the types of another one.
+def test_types_of_a_package_through_another_one(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text(PACKAGE + "use work.p.all;\npackage q is\n  subtype nibble is slv(3 downto 0);\nend;\n"
+                    "use work.q.nibble, work.p.sl;\n"
+                    "entity e is\n  port (a : in nibble; b : in sl; c : in word);\nend e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [pdfdrawer.label(wire) for wire in entity.ports] == [4, 1, "word"]
+
+
+# The packages of other files are given in a Library; the first package of a name is kept.
+def test_types_of_a_package_of_another_file(tmp_path):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "p.vhd").write_text(PACKAGE)
+    (tmp_path / "lib" / "z.vhdl").write_text("package p is\n  subtype sl is std_logic_vector(1 downto 0);\nend;\n")
+    path = tmp_path / "e.vhd"
+    path.write_text("library mylib;\nuse mylib.p.all;\nentity e is\n  port (a : in sl; b : out slv(N-1 downto 0));\n"
+                    "end e;\n")
+    library = Library()
+    library.read_folder(str(tmp_path / "lib"))
+    entity = Vhdl_reader(str(path), Options(), library).entity
+    assert [pdfdrawer.label(wire) for wire in entity.ports] == [1, "N"]
+    assert [wire.width() for wire in entity.ports] == [1, "N"]
+
+
+# A declaration that names itself is not followed forever.
+def test_type_that_names_itself(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("package p is\n  subtype a is b;\n  subtype b is a;\nend;\nuse work.p.all;\n"
+                    "entity e is\n  port (x : in a);\nend e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [pdfdrawer.label(wire) for wire in entity.ports] == ["a"]
+
+
+# A package body, a package instantiated from a generic one, and the declarations of a function body or of a record
+# are not read as the types of the package.
+def test_what_is_not_a_type_of_the_package(tmp_path):
+    library = Library()
+    names = library.read_text("package p is\n  type r is record\n    x : bit;\n  end record r;\n  subtype s is bit;\n"
+                              "end package;\npackage body p is\n  subtype t is bit;\nend package body;\n"
+                              "package g is new work.gen generic map (N => 4);\n")
+    assert names == ["p"]
+    assert sorted(library.packages["p"].types) == ["r", "s"]
+
+
+def labels_and_dashes(tmp_path, text, library=None):
+    """(label, dashed) of each port of the entity of text, as the drawing gives them."""
+    path = tmp_path / "e.vhd"
+    path.write_text(text)
+    entity = Vhdl_reader(str(path), Options(), library).entity
+    return [(pdfdrawer.label(wire), pdfdrawer.PdfDrawer.wire(wire)["dashed"]) for wire in entity.ports]
+
+
+# A record, a component, a protected type, a physical type or a mode view ends with "end": the declarations after it
+# are read. A physical type is dashed, as time; a type of real range too, but an integer range is not. An array of
+# vectors keeps its name. A package declared in a package has types of its own.
+def test_declarations_after_an_inner_end(tmp_path):
+    text = ("package p is\n  type dist is range 0 to 1000\n    units um;\n    mm = 1000 um;\n  end units;\n"
+            "  component c is\n    port (a : in bit);\n  end component;\n"
+            "  type pt is protected\n    procedure inc;\n  end protected;\n"
+            "  view v of r is\n    a : in;\n  end view;\n"
+            "  package inner is\n    subtype s is bit_vector(1 downto 0);\n  end package inner;\n"
+            "  subtype sl is bit;\n  type re is range 0.0 to 1.0;\n  type lvl is range 0 to 255;\n"
+            "  type mem is array (0 to 3) of bit_vector(7 downto 0);\nend;\nuse work.p.all;\n"
+            "entity e is\n  port (a : in dist; b : in sl; c : in re; d : in lvl; f : in mem; g : in s);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("dist", True), (1, False), ("re", True), (8, False),
+                                                 ("mem", False), ("s", False)]
+
+
+# The generic constants follow the types of a package too, and the ports that take their subtype.
+def test_generic_of_a_type_of_a_package(tmp_path):
+    text = ("package p is\n  subtype slv is bit_vector;\n  subtype count is natural range 0 to 15;\nend;\n"
+            "use work.p.all;\nentity e is\n  generic (g : slv(7 downto 0));\n"
+            "  port (d : out g'subtype; n : in count; m : in natural range 0 to 7);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [(8, False), (4, False), (3, False)]
+
+
+# The range written on the port counts, for an integer of a package as for natural; after a vector, it is not read.
+def test_range_of_the_port_on_a_type_of_a_package(tmp_path):
+    text = ("package p is\n  subtype count is natural range 0 to 15;\n  type lvl is range 0 to 255;\n"
+            "  subtype slv is bit_vector;\nend;\nuse work.p.all;\nentity e is\n  generic (N : natural);\n"
+            "  port (a : in count range 0 to 3; b : in lvl range 0 to 3; c : in count range 0 to N;\n"
+            "        d : in slv range 7 downto 0);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [(2, False), (2, False), ("????", False), ("????", False)]
+
+
+# A bound that names a constant is not a real; an array indexed by an enumeration keeps its name.
+def test_integer_range_with_a_name_and_array_of_an_enumeration(tmp_path):
+    text = ("package c is\n  constant MAXV : integer := 255;\nend;\n"
+            "package p is\n  type lvl is range 0 to work.c.MAXV;\n  type state is (idle, run, stop);\n"
+            "  type flags is array (state) of bit;\n  type flags2 is array (state range idle to run) of bit;\n"
+            "  type flags3 is array (state range <>) of bit;\nend;\nuse work.p.all;\n"
+            "entity e is\n  port (a : in lvl; b : in flags; c : in flags2; d : in flags3(idle to run));\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("????", False), ("flags", False), ("flags2", False),
+                                                 ("flags3", False)]
+
+
+# A declaration that is not valid VHDL is not followed, and does not stop the reader.
+def test_invalid_declaration_of_a_package(tmp_path):
+    text = ("package p is\n  subtype s is ;\n  subtype t is (;\n  type a is array (0 to 1) of ;\n"
+            "  type b is array (0 to 1);\n  subtype u is bit;\nend;\nuse work.p.all;\n"
+            "entity e is\n  port (w : in s; x : in t; y : in a; z : in b; v : in u);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("s", False), ("t", False), ("a", False), ("b", False), (1, False)]
+
+
+# No message on the packages that are not read when every type is known, or declared in a package read; the use
+# clauses before a package instantiated from a generic one are not those of the next package.
+def test_message_on_the_packages_not_read(tmp_path, capsys):
+    library = Library()
+    library.read_text("use work.q.all;\npackage g is new work.gen generic map (N => 4);\n"
+                      "package axi is\n  type m is record\n    a : bit;\n  end record;\n  subtype t is u;\nend;\n")
+    assert library.packages["axi"].uses == []
+    text = "library unisim;\nuse unisim.vcomponents.all;\nuse work.axi.all;\nentity e is\n  port (a : in m);\nend e;\n"
+    assert labels_and_dashes(tmp_path, text, library) == [("m", False)]
+    path = tmp_path / "k.vhd"
+    path.write_text("library mylib;\nuse mylib.pk.all;\nentity k is\n  port (a : in bit);\nend k;\n")
+    Vhdl_reader(str(path), Options())
+    assert "is not read" not in capsys.readouterr().err
+    path.write_text("library mylib;\nuse mylib.pk.all, mylib.pk2.all;\nentity k is\n  port (a : in t2);\nend k;\n")
+    Vhdl_reader(str(path), Options())
+    assert ("vhdl2sch: packages pk, pk2 are not read, so the types they may declare are drawn by their names: give "
+            "their files, or their folders with -L") in capsys.readouterr().err
+
+
+# An index of enumeration literals or characters, without its type, keeps the name of the array.
+def test_array_indexed_by_enumeration_literals(tmp_path):
+    text = ("package p is\n  type state is (idle, run, stop);\n  type f4 is array (idle to run) of bit;\n"
+            "  type f5 is array ('a' to 'c') of bit;\n  type f6 is array (0 to 3) of bit;\nend;\nuse work.p.all;\n"
+            "entity e is\n  port (a : in f4; b : in f5; c : in f6);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("f4", False), ("f5", False), (4, False)]
+
+
+# A package declared as the first declaration of another one has types of its own: s2 is not visible.
+def test_package_declared_first_in_a_package(tmp_path):
+    text = ("package p is\n  package inner is\n    subtype s is bit_vector(1 downto 0);\n"
+            "    subtype s2 is bit_vector(2 downto 0);\n  end package inner;\n  subtype sl is bit;\nend;\n"
+            "use work.p.all;\nentity e is\n  port (a : in sl; b : in s2);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [(1, False), ("s2", False)]
+
+
+# A package instantiated from a generic one is not read, so the message does not ask for its file.
+def test_no_advice_for_an_instantiated_package(tmp_path, capsys):
+    text = ("package g is generic (W : natural);\n  subtype w_t is bit_vector(W-1 downto 0);\nend;\n"
+            "package gi is new work.g generic map (W => 8);\nuse work.gi.all;\n"
+            "entity e is\n  port (x : in w_t);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("w_t", False)]
+    assert "is not read" not in capsys.readouterr().err
+
+
+# -L reads the files .vhdl too, as PoC names all its files; "use mylib.all" names a library, not a package.
+def test_library_reads_vhdl_files_and_names_only_packages(tmp_path, capsys):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "p.vhdl").write_text("package p is\n  subtype sl is bit;\nend;\n")
+    library = Library()
+    library.read_folder(str(tmp_path / "lib"))
+    text = ("library mylib;\nuse mylib.all;\nuse mylib.p.all;\nuse mylib.pk.all;\n"
+            "entity e is\n  port (a : in sl; b : in t);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text, library) == [(1, False), ("t", False)]
+    assert capsys.readouterr().err.splitlines()[0] == (
+        "vhdl2sch: package pk is not read, so the types it may declare are drawn by their names: give its file, "
+        "or its folder with -L")
+
+
+# Every literal of an enumeration is known, not only its first one: (run to stop) keeps the name of the array.
+def test_array_indexed_from_the_second_literal(tmp_path):
+    text = ("package p is\n  type state is (idle, run, stop);\n  type f8 is array (run to stop) of bit;\nend;\n"
+            "use work.p.all;\nentity e is\n  port (a : in f8);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [("f8", False)]
+
+
+# A package instantiated as the first declaration of a package ends with its ";": the next declarations are read.
+def test_package_instantiated_first_in_a_package(tmp_path):
+    text = ("package g is generic (W : natural);\nend;\n"
+            "package p is package gi is new work.g generic map (W => 8);\n  subtype sl is bit;\nend;\n"
+            "use work.p.all;\nentity e is\n  port (a : in sl);\nend e;\n")
+    assert labels_and_dashes(tmp_path, text) == [(1, False)]
