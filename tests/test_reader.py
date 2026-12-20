@@ -342,12 +342,19 @@ def test_plain(text, expected):
 
 
 # The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in
-# small letters.
+# small letters. The label is plain, as the names: without the backslashes around an extended identifier, and a
+# doubled one inside stands for one, once: \A\\B\\C\ is A\B\C, not ABC. The type is told by its name as written:
+# \natural\ and \unsigned\ are not natural and unsigned.
 def test_label_of_an_extended_identifier(tmp_path, capsys):
-    ports = read_ports(tmp_path, "a : in \\My T\\; b : in WORK.P.\\My T\\; c : in \\A\\\\B\\")
-    assert ports == [("a", "in", "\\My T\\"), ("b", "in", "work.p.\\My T\\"), ("c", "in", "\\A\\\\B\\")]
+    ports = read_ports(tmp_path, "a : in \\My T\\; b : in WORK.P.\\My T\\; c : in \\A\\\\B\\\\C\\; "
+                                 "d : in std_logic_vector(\\N\\\\M\\\\K\\-1 downto 0); "
+                                 "n : in work.p.\\natural\\; u : in work.p.\\unsigned\\(3 downto 0); "
+                                 "w : in work.\\p q\\.unsigned; t : in work.\\p q\\.time")
+    assert ports == [("a", "in", "My T"), ("b", "in", "work.p.My T"), ("c", "in", "A\\B\\C"), ("d", "in", "N\\M\\K"),
+                     ("n", "in", "work.p.natural"), ("u", "in", "work.p.unsigned"), ("w", "in", "work.p q.unsigned"),
+                     ("t", "in", "work.p q.time")]
     assert capsys.readouterr().err.splitlines()[0] == (
-        "vhdl2sch: port a: the width of \\My T\\ is not known, so it is labelled \\My T\\")
+        "vhdl2sch: port a: the width of \\My T\\ is not known, so it is labelled My T")
 
 
 # The other IEEE types, and a type written with its package.
@@ -390,7 +397,7 @@ def test_semicolon_after_the_last_port_on_one_line(tmp_path):
     ('s : in string(1 to 3) := "a"";"; q : out std_logic', [("s", "in", "string"), ("q", "out", 1)]),
     ("c : in character := ';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
     ("c : in character := character'(';'); q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),
-    ("s : in \\my t\\ := \\my t\\'(';'); q : out std_logic", [("s", "in", "\\my t\\"), ("q", "out", 1)]),
+    ("s : in \\my t\\ := \\my t\\'(';'); q : out std_logic", [("s", "in", "my t"), ("q", "out", 1)]),
     ("s : in boolean := true and';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
     ("s : in boolean := TRUE AND';' = ';'; q : out std_logic", [("s", "in", 1), ("q", "out", 1)]),
     ("c : in character range ';' to';'; q : out std_logic", [("c", "in", "character"), ("q", "out", 1)]),

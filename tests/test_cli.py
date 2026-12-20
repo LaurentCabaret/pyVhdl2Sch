@@ -302,6 +302,34 @@ def test_file_of_an_extended_identifier(tmp_path, entity, name):
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["e.vhd", name + ".svg", name + ".json"])
 
 
+# The drawing shows the plain names: the backslashes around an extended identifier only allow a space or another
+# character, and a doubled one inside stands for one.
+def test_drawing_of_extended_identifiers(tmp_path, monkeypatch):
+    from vhdl2sch import cli
+    from vhdl2sch.decorator import pdfdrawer
+    from vhdl2sch.tools import messages
+    # main names the file in the messages: the other tests must not see it.
+    monkeypatch.setattr(messages, "current_file", None)
+    drawn, compiler = [], pdfdrawer.typst.Compiler
+
+    def spy(*args, **kwargs):
+        drawn.append(json.loads(kwargs["sys_inputs"]["entity"]))
+        return compiler(*args, **kwargs)
+    monkeypatch.setattr(pdfdrawer.typst, "Compiler", spy)
+    # Two doubled backslashes in a name: plain applied twice would draw abc for a\b\c.
+    (tmp_path / "e.vhd").write_text("entity \\ent A\\\\B\\\\C\\ is\n  port (\\my port\\ : in bit; \\a\\\\b\\\\c\\ : in bit;\n"
+                                    "        q : out work.p.\\My\\\\T\\\\U\\);\nend entity;\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["vhdl2sch", "e.vhd"])
+    with pytest.raises(SystemExit) as end:
+        cli.main()
+    assert end.value.code == 0
+    assert [entity["name"] for entity in drawn] == ["ent A\\B\\C"]
+    assert [(port["name"], port["label"]) for port in drawn[0]["inputs"] + drawn[0]["outputs"]] == [
+        ("my port", None), ("a\\b\\c", None), ("q", "work.p.My\\T\\U")]
+    assert (tmp_path / "ent_A_B_C.pdf").is_file()
+
+
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
 def test_names_are_drawn_as_text(tmp_path):
     ports = "    #x : in std_logic;\n    a*b_ : in std_logic;\n    $c : out std_logic;\n    @d : out std_logic\n"

@@ -10,6 +10,7 @@ import struct
 import typst
 from colour import Color
 
+from vhdl2sch.file_manager.vhdl_reader import plain
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import MAX_PNG_SIDE
 from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
@@ -50,13 +51,16 @@ def label(wire):
     of other bounds, and the name of the type for a vector without a range, a type of SIMULATION or any other type,
     all with a message."""
     width = wire.width()
+    # Drawn plain, as the names: \My T\ as My T, \N\-1 downto 0 as N.
     if width is not None:
-        return width
+        return plain(width) if isinstance(width, str) else width
     type_mark = lower_case(wire.type_mark)
+    # The type is told by its name as written: \natural\ is not natural.
+    drawn = plain(type_mark)
     if is_simulation(wire):
         report("port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
-              % (wire.name, wire.subtype(), type_mark))
-        return type_mark
+              % (wire.name, wire.subtype(), drawn))
+        return drawn
     if type_mark.rsplit(".", 1)[-1] in INTEGERS:
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
@@ -67,12 +71,12 @@ def label(wire):
             return "????"
         # Its width is set where the entity is used.
         if wire.constraint is None:
-            report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
-            return type_mark
+            report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), drawn))
+            return drawn
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
-    report("port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
-    return type_mark
+    report("port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), drawn))
+    return drawn
 
 
 def is_simulation(wire):
@@ -103,8 +107,9 @@ class PdfDrawer:
     """Draws the schematic of an entity in filename, as PDF, SVG or PNG (options.format)."""
 
     def __init__(self, filename, entity, options):
+        # The names are drawn plain: \ent A\ as ent A.
         data = {
-            "name": entity.name,
+            "name": plain(entity.name),
             "fg": self.hex_color(options.color, "foreground", "black"),
             "bg": self.hex_color(options.background_color, "background", "white"),
             "inputs": [self.wire(w) for w in entity.inputs],
@@ -144,7 +149,7 @@ class PdfDrawer:
         # element is a bus labelled 1.
         one_wire = wire.declared().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
-            "name": wire.name,
+            "name": plain(wire.name),
             "label": None if one_wire else "%s" % nb_wires,
             "bus": not one_wire and not dashed,
             "dashed": dashed,

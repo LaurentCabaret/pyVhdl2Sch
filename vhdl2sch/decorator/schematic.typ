@@ -19,7 +19,7 @@
 
 #set page(width: auto, height: auto, margin: 0pt)
 // The names are in Jura Medium, the title in Jura Bold.
-// VHDL names are drawn as they are written: no ligatures, no hyphenation.
+// VHDL names are drawn letter by letter: no ligatures, no hyphenation.
 #set text(font: "Jura", weight: "medium", size: 12pt, fill: fg, ligatures: false, hyphenate: false)
 
 // Text placed with its baseline at (x, y); align: left, or right to end at x.

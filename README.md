@@ -142,7 +142,7 @@ or, from the repository, in the virtual environment:
 
 Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs it too.
 
-vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. In the name of the file, the backslashes around an extended identifier go, a doubled one inside stands for one, and any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` gives `Fifo_Top.pdf`. A file without an entity, as a package, is skipped with a message.
+vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. A file without an entity, as a package, is skipped with a message.
 
 The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
 
