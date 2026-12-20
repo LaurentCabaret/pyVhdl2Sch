@@ -287,6 +287,21 @@ def test_file_without_an_entity(tmp_path, fmt):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
+# An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
+@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+def test_entity_without_ports(tmp_path, fmt):
+    (tmp_path / "tb_fifo.vhd").write_text(
+        "entity tb_fifo is\nend tb_fifo;\narchitecture sim of tb_fifo is\nbegin\nend sim;\n")
+    (tmp_path / "tb_g.vhd").write_text("entity \\tb g\\ is\n  generic (runner_cfg : string);\nend entity;\n")
+    (tmp_path / "fifo.vhd").write_text("entity fifo is\n  port (clk : in std_logic);\nend fifo;\n")
+    result = run("pyV2S.py", "--format", fmt, "tb_fifo.vhd", "tb_g.vhd", "fifo.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "fifo.%s\n" % fmt
+    assert result.stderr == ("vhdl2sch: tb_fifo.vhd: tb_fifo has no ports, so nothing is written\n"
+                             "vhdl2sch: tb_g.vhd: \\tb g\\ has no ports, so nothing is written\n")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["fifo.%s" % fmt, "fifo.vhd", "tb_fifo.vhd", "tb_g.vhd"]
+
+
 # The types of the ports are read in the packages of the files given, and of the folders given with -L, as surf
 # declares sl and slv in StdRtlPkg. Without them, a message names the packages that are not read.
 def test_types_read_in_the_packages(tmp_path):

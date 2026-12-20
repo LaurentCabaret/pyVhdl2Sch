@@ -56,6 +56,11 @@ def main():
         if reader.entity.name is None:
             report("no entity, so nothing is written")
             continue
+        # An entity without ports, as a test bench, has nothing to show: no file, in any format, as for a file without
+        # an entity.
+        if not reader.entity.ports:
+            report("%s has no ports, so nothing is written" % reader.entity.name)
+            continue
 
         options.filename = output_name(reader.entity.name, options.format)
         try:
