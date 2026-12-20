@@ -287,6 +287,21 @@ def test_file_without_an_entity(tmp_path, fmt):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
+# The file of an extended identifier takes its plain name, where any character other than a letter, a digit or _
+# becomes _: no backslash for a shell to read, no "/" to make a path. The JSON keeps the name as declared.
+@pytest.mark.parametrize("entity, name", [("\\ent A\\", "ent_A"), ("\\a/b\\", "a_b"), ("\\it's\\", "it_s"),
+                                          ("\\état\\", "état"), ("\\a\\\\b\\", "a_b"), ("\\\\\\\\", "_"),
+                                          ("\\a  b\\", "a__b")])
+def test_file_of_an_extended_identifier(tmp_path, entity, name):
+    (tmp_path / "e.vhd").write_text("entity %s is\n  port (a : in bit);\nend entity;\n" % entity, encoding="utf-8")
+    for fmt in ("svg", "json"):
+        result = run("pyV2S.py", "--format", fmt, "e.vhd", cwd=tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout == "%s.%s\n" % (name, fmt)
+    assert json.loads((tmp_path / (name + ".json")).read_text(encoding="utf-8"))["entity"] == entity
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["e.vhd", name + ".svg", name + ".json"])
+
+
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
 def test_names_are_drawn_as_text(tmp_path):
     ports = "    #x : in std_logic;\n    a*b_ : in std_logic;\n    $c : out std_logic;\n    @d : out std_logic\n"

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 
+import re
 import sys
 
-from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader, plain
 from vhdl2sch.decorator.jsonwriter import write_json
 from vhdl2sch.decorator.pdfdrawer import PdfDrawer
 from vhdl2sch.tools import messages
@@ -13,6 +14,12 @@ from vhdl2sch.tools.options import Options
 """
 vhdl2sch takes a .vhd file and return a pdf : name_of_the_entity.pdf.
 """
+
+
+def output_name(entity_name, fmt):
+    """The file of an entity: its name, plain, where any character other than a letter, a digit or _ becomes _.
+    \\Fifo Top\\ gives Fifo_Top.pdf, and \\a/b\\ cannot make a path."""
+    return "%s.%s" % (re.sub(r"\W", "_", plain(entity_name)), fmt)
 
 
 def main():
@@ -37,14 +44,13 @@ def main():
             report("no entity, so nothing is written")
             continue
 
-        options.filename = "%s." % reader.entity.name + "%s" % options.format
+        options.filename = output_name(reader.entity.name, options.format)
         try:
             if options.format.lower() == "json":
                 write_json(options.filename, reader.entity)
                 print(options.filename)
                 continue
-            drawer = PdfDrawer("%s." % reader.entity.name + "%s" %
-                               options.format, reader.entity, options)
+            drawer = PdfDrawer(options.filename, reader.entity, options)
         except ValueError as error:
             report(error)
             status = 1

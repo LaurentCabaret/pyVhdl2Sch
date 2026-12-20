@@ -1,7 +1,7 @@
 import pytest
 
 from vhdl2sch.decorator import pdfdrawer
-from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
+from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader, plain
 from vhdl2sch.tools.options import Options
 from vhdl2sch.vhdl_objects import wire as wire_module
 
@@ -330,6 +330,15 @@ def test_after_the_port_clause(tmp_path, rest):
 def test_message_of_a_type_of_unknown_width(tmp_path, capsys):
     assert read_ports(tmp_path, "d : in t_bytes(0 to 3)") == [("d", "in", "t_bytes")]
     assert capsys.readouterr().err == "vhdl2sch: port d: the width of t_bytes(0 to 3) is not known, so it is labelled t_bytes\n"
+
+
+# plain gives each extended identifier as its name; a string, a character or a comment keeps its backslashes.
+@pytest.mark.parametrize("text, expected", [
+    ("\\ent A\\", "ent A"), ("\\a\\\\b\\", "a\\b"), ("work.p.\\My T\\", "work.p.My T"), ("\\a\\ & \\b\\", "a & b"),
+    ('x := "C:\\dir\\" & \\b\\', 'x := "C:\\dir\\" & b'), ("'\\' to \\b\\", "'\\' to b"),
+    ("a -- \\x\\", "a -- \\x\\"), ("fifo", "fifo")])
+def test_plain(text, expected):
+    assert plain(text) == expected
 
 
 # The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in

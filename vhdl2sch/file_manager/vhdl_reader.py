@@ -22,6 +22,13 @@ LEXEMES = re.compile(r'--[^\n\v\f]*|/\*[\s\S]*?\*/|"(?:[^"\n]|"")*"|\\(?:[^\\\n]
                      % "|".join(r"(?<=\b%s')" % word for word in BEFORE_A_CHARACTER), re.IGNORECASE)
 
 
+def plain(text):
+    """text with each extended identifier as its name: the backslashes around it only allow a space or another
+    character, and a doubled one inside stands for one. \\ent A\\ gives ent A, \\a\\\\b\\ gives a\\b. A string, a
+    character or a comment keeps its backslashes, as LEXEMES tells them."""
+    return LEXEMES.sub(lambda part: part[0][1:-1].replace("\\\\", "\\") if part[0][0] == "\\" else part[0], text)
+
+
 class Vhdl_reader:
 
     """
