@@ -14,6 +14,15 @@ from vhdl2sch.tools.options import Options
 STANDARD = ONE_WIRE + INTEGERS + VECTORS + SIMULATION
 
 
+def entity_declaration(words):
+    """The index of the word "entity" that starts the declaration "entity name is" in the lowercase words of a
+    statement, or None."""
+    for i in range(len(words) - 2):
+        if words[i] == "entity" and words[i + 2] == "is":
+            return i
+    return None
+
+
 class Vhdl_reader:
 
     """
@@ -82,27 +91,26 @@ class Vhdl_reader:
             # look at it if you want
             # print raw_line
             if self.state == "start_parsing":
-                if "entity" in clean_words:
-                    if "is" in clean_words:
-                        # ok we just found the start of the entity so locate
-                        # entity name
-                        locate_entity = clean_words.index("entity")
-                        self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
-                        self.header_part = " ".join(real_words[locate_entity:]) + " ; "
-                        # and look for port definitions
-                        self.state = "parse_entity"
-                        # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
-                        if clean_words[locate_entity + 3:locate_entity + 4] in (["end"], ["begin"]):
-                            self.state = "after_entity"
+                # An entity is declared by "entity name is": "entity work.child port map" in an architecture, or
+                # "use entity work.comp" in a configuration, instantiates one.
+                locate_entity = entity_declaration(clean_words)
+                if locate_entity is not None:
+                    self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
+                    self.header_part = " ".join(real_words[locate_entity:]) + " ; "
+                    # and look for port definitions
+                    self.state = "parse_entity"
+                    # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
+                    if clean_words[locate_entity + 3:locate_entity + 4] in (["end"], ["begin"]):
+                        self.state = "after_entity"
 
-                        # if port definition is just after entity (eg no
-                        # Generic)
+                    # if port definition is just after entity (eg no
+                    # Generic)
 
-                        if "port" in clean_words:
-                            locate_port = clean_words.index("port")
-                            for i in range(locate_port, len(clean_words)):
-                                self.entity_part += real_words[i] + " "
-                            self.entity_part += "\n"
+                    if "port" in clean_words:
+                        locate_port = clean_words.index("port")
+                        for i in range(locate_port, len(clean_words)):
+                            self.entity_part += real_words[i] + " "
+                        self.entity_part += "\n"
                 else:
                     self.lib_part += raw_line + "\n"
             else:
@@ -114,9 +122,9 @@ class Vhdl_reader:
                         self.entity_part += raw_line + "\n"
                         self.header_part += raw_line + " ; "
                 elif self.state == "after_entity":
-                    for i in range(len(clean_words) - 2):
-                        if clean_words[i] == "entity" and clean_words[i + 2] == "is":
-                            self.other_entities.append(self.show_literals(real_words[i + 1]))
+                    locate_entity = entity_declaration(clean_words)
+                    if locate_entity is not None:
+                        self.other_entities.append(self.show_literals(real_words[locate_entity + 1]))
 
     def parse_generics(self):
         """

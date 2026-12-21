@@ -62,6 +62,20 @@ def test_other_entities_are_named(tmp_path, capsys):
     assert (entity.name, capsys.readouterr().err) == ("first", "vhdl2sch: only the first entity is read, first, not second, third\n")
 
 
+# Only "entity name is" declares an entity: an instance in an architecture or a configuration, or a word "entity" at
+# the end of a statement, is none.
+@pytest.mark.parametrize("text", [
+    "architecture rtl of top is\nbegin\n  u1 : entity work.child port map (a => b);\nend rtl;\n",
+    "configuration c of top is\n  for rtl\n    for u1 : comp use entity work.comp;\n    end for;\n  end for;\n"
+    "end configuration;\n",
+    "x is entity;\n"])
+def test_an_instance_is_no_entity(tmp_path, capsys, text):
+    path = tmp_path / "a.vhd"
+    path.write_text(text)
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert (entity.name, capsys.readouterr().err) == (None, "")
+
+
 def test_keywords_in_any_case(tmp_path):
     ports = read_ports(tmp_path, "SIGNAL a : IN std_logic; b : Out std_logic; "
                                  "c : BUFFER std_logic; d : InOut std_logic")
