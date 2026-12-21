@@ -371,6 +371,7 @@ class Wire:
         self.resolution = resolution
         self.range_unread = range_unread
         self.integer_range = integer_range
+        self.integer_type = None
         pass
 
     def width(self):

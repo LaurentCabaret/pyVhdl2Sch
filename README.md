@@ -22,7 +22,7 @@ end fifo;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo.svg" width="350" alt="The schematic of the entity fifo">
 
-`vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic, or by a constant of a package, keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits, and `natural range 0 to DEPTH`, whose bits depend on a name, is labelled with its range, `0 to DEPTH`. `clk` is marked as a clock, from its name.
+`vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic, or by a constant of a package, keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits, and `natural range 0 to DEPTH`, whose bits depend on a name, is labelled with its type and its range, `natural 0 to DEPTH`: the values it takes, not a count of wires. `clk` is marked as a clock, from its name.
 
 vhdl2sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`vhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of the first Vhdl2Sch, which was based on Qt and LaTeX. Until 0.4.0, it was named pyVhdl2Sch, its command pyV2S, and its JSON format `pyvhdl2sch-entity`.
 

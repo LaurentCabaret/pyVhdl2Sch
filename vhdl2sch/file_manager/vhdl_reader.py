@@ -310,6 +310,7 @@ class Vhdl_reader:
         if (wire.subtype_of is not None or "'" in wire.type_mark
                 or wire.type_mark.lower().rsplit(".", 1)[-1] in STANDARD):
             return
+        self.integer_type = None
         found = self.base_type(wire.type_mark, self.uses, wire.constraint, wire.integer_range, 0)
         if found is None:
             return
@@ -319,6 +320,7 @@ class Vhdl_reader:
         if wire.integer_range is not None and type_mark.lower().rsplit(".", 1)[-1] not in INTEGERS:
             range_unread, integer_range = constraint is None, None
         wire.base = Wire(wire.name, type_mark, constraint, None, range_unread, integer_range, wire.element_constraints)
+        wire.base.integer_type = self.integer_type
 
     def base_type(self, type_mark, uses, constraint, integer_range, depth):
         """The standard type that type_mark comes to, through the declarations of the library, with the constraint
@@ -367,6 +369,10 @@ class Vhdl_reader:
             # A bound written as a real literal, as 5.0; work.c.MAXV is a name.
             if any("." in word and word.lstrip("+-")[:1].isdigit() for word in words[1:]):
                 return "real", None, None
+            # The first type of integer range met, as lvl for type lvl is range 0 to N: the port is of that type,
+            # not of integer.
+            if self.integer_type is None:
+                self.integer_type = type_mark.rsplit(".", 1)[-1]
             return "integer", None, integer_range if integer_range is not None else words[1:]
         if not words or not self.is_name(words[0]) or lower[0] in ("record", "access", "file", "protected"):
             return None

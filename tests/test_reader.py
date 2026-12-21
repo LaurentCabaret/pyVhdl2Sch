@@ -365,14 +365,15 @@ def test_real_with_a_negative_bound(tmp_path, capsys):
     assert capsys.readouterr().err == "vhdl2sch: port r: real is not synthesisable, so it is drawn as a dashed line labelled real\n"
 
 
-# An integer whose range holds a name is labelled with its range, as a vector with a name keeps it, without a
-# message; a bound that is not read is drawn as ????.
-def test_integer_with_a_name_in_its_range_is_labelled_with_its_range(tmp_path, capsys):
+# An integer whose range holds a name is labelled with its type and its range, as a vector with a name keeps it,
+# without a message: the type tells the values it takes, where the range alone would read as wires. A bound that is
+# not read is drawn as ????.
+def test_integer_with_a_name_in_its_range_is_labelled_with_its_type_and_range(tmp_path, capsys):
     ports = read_ports(tmp_path, "w : in integer range 1 to 2 ** (W); d : in natural range DEPTH downto 0; "
                                  "c : in natural range 0 to integer(ceil(log2(real(N)))); "
                                  "e : in natural range 0 to \\N\\-1; q : out std_logic")
-    assert ports == [("w", "in", "1 to 2**W"), ("d", "in", "DEPTH downto 0"), ("c", "in", "0 to ceil(log2(N))"),
-                     ("e", "in", "0 to N-1"), ("q", "out", 1)]
+    assert ports == [("w", "in", "integer 1 to 2**W"), ("d", "in", "natural DEPTH downto 0"),
+                     ("c", "in", "natural 0 to ceil(log2(N))"), ("e", "in", "natural 0 to N-1"), ("q", "out", 1)]
     assert capsys.readouterr().err == ""
     ports = read_ports(tmp_path, "w : in integer range N mod 4 to 7; q : out std_logic")
     assert ports == [("w", "in", "????"), ("q", "out", 1)]
@@ -826,7 +827,7 @@ def test_range_of_the_port_on_a_type_of_a_package(tmp_path):
             "  subtype slv is bit_vector;\nend;\nuse work.p.all;\nentity e is\n  generic (N : natural);\n"
             "  port (a : in count range 0 to 3; b : in lvl range 0 to 3; c : in count range 0 to N;\n"
             "        d : in slv range 7 downto 0);\nend e;\n")
-    assert labels_and_dashes(tmp_path, text) == [(2, False), (2, False), ("0 to N", False), ("????", False)]
+    assert labels_and_dashes(tmp_path, text) == [(2, False), (2, False), ("natural 0 to N", False), ("????", False)]
 
 
 # A bound that names a constant is not a real; an array indexed by an enumeration keeps its name.
@@ -836,15 +837,43 @@ def test_integer_range_with_a_name_and_array_of_an_enumeration(tmp_path):
             "  type flags is array (state) of bit;\n  type flags2 is array (state range idle to run) of bit;\n"
             "  type flags3 is array (state range <>) of bit;\nend;\nuse work.p.all;\n"
             "entity e is\n  port (a : in lvl; b : in flags; c : in flags2; d : in flags3(idle to run));\nend e;\n")
-    assert labels_and_dashes(tmp_path, text) == [("0 to work.c.MAXV", False), ("flags", False), ("flags2", False),
-                                                 ("flags3", False)]
+    assert labels_and_dashes(tmp_path, text) == [("lvl 0 to work.c.MAXV", False), ("flags", False),
+                                                 ("flags2", False), ("flags3", False)]
 
 
-# A port that takes the subtype of an integer generic whose range holds a name is labelled with that range.
+# A port that takes the subtype of an integer generic whose range holds a name is labelled with its type and range.
 def test_subtype_of_an_integer_generic_with_a_name_in_its_range(tmp_path):
     text = ("entity e is\n  generic (DEPTH : natural := 8; g : natural range 0 to DEPTH := 0);\n"
             "  port (a : out g'subtype);\nend e;\n")
-    assert labels_and_dashes(tmp_path, text) == [("0 to DEPTH", False)]
+    assert labels_and_dashes(tmp_path, text) == [("natural 0 to DEPTH", False)]
+
+
+# A port of a type of integer range, as type lvl is range 0 to N, is of that type, not of integer: an integer signal
+# cannot be joined to it. Its label names it, lvl 0 to N; a subtype of natural is named natural, as a natural signal
+# can be joined to it.
+def test_a_type_of_integer_range_is_labelled_with_its_name(tmp_path):
+    text = ("package p is\n  constant N : natural := 8;\n  type lvl is range 0 to N;\n"
+            "  subtype small_lvl is lvl range 0 to N/2;\n  subtype word_count is natural range 0 to N;\nend;\n"
+            "use work.p.all;\nentity e is\n  generic (g : lvl := 0);\n"
+            "  port (a : in lvl; b : in small_lvl; c : in lvl range 0 to N-1; d : in word_count; e : out g'subtype);\n"
+            "end e;\n")
+    assert [label for label, _ in labels_and_dashes(tmp_path, text)] == [
+        "lvl 0 to N", "lvl 0 to N/2", "lvl 0 to N-1", "natural 0 to N", "lvl 0 to N"]
+
+
+# The name of a type of integer range is written in small letters and without its library, as the other labels:
+# WORK.P.Lvl, for type LvL is range 0 to N, gives lvl 0 to N.
+def test_the_name_of_a_type_of_integer_range_in_small_letters_without_its_library(tmp_path):
+    text = ("package p is\n  constant N : natural := 8;\n  type LvL is range 0 to N;\nend;\n"
+            "use work.p.all;\nentity e is\n  port (a : in WORK.P.Lvl; b : in LVL range 0 to N-1);\nend e;\n")
+    assert [label for label, _ in labels_and_dashes(tmp_path, text)] == ["lvl 0 to N", "lvl 0 to N-1"]
+
+
+# The type before the range is written in small letters and without its library, as the other labels: Natural and
+# std.standard.INTEGER give natural and integer.
+def test_the_type_before_the_range_in_small_letters_without_its_library(tmp_path):
+    ports = read_ports(tmp_path, "f : in Natural range 0 to N; g : in std.standard.INTEGER range -N to N")
+    assert ports == [("f", "in", "natural 0 to N"), ("g", "in", "integer -N to N")]
 
 
 # A declaration that is not valid VHDL is not followed, and does not stop the reader.
