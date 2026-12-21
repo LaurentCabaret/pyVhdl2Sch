@@ -12,9 +12,10 @@
 #let rank-separation = 15pt
 #let rank-top-margin = 20pt
 #let default-line-length = 35pt
-#let inout-margin = 7pt
 #let margin = 7pt
 #let symbol-size = 6pt
+#let arrow-length = 6pt
+#let arrow-half-width = 3pt
 #let name-margin = 8pt
 
 #set page(width: auto, height: auto, margin: 0pt)
@@ -34,10 +35,19 @@
 
 #let wire(w, rank, x, side, line-length) = {
   let y = rank-top-margin + rank * rank-separation
-  if w.dir == "inout" { y += inout-margin }
   let toward = if side == left { -1 } else { 1 }
   let stroke = if w.dashed { wire-stroke + (dash: "dashed") } else { wire-stroke }
   place(line(start: (x, y), end: (x + toward * line-length, y), stroke: stroke))
+  // An inout both drives and reads: one head at the outer end points out, one at the box points in.
+  if w.dir == "inout" {
+    let head(tip, toward) = place(curve(fill: fg, stroke: none,
+      curve.move((tip, y)),
+      curve.line((tip - toward * arrow-length, y - arrow-half-width)),
+      curve.line((tip - toward * arrow-length, y + arrow-half-width)),
+      curve.close()))
+    head(x + toward * line-length, toward)
+    head(x, -toward)
+  }
   if w.clk and side == left {
     place(curve(stroke: wire-stroke,
       curve.move((x, y - 5pt)), curve.line((x + 5pt, y)), curve.line((x, y + 5pt))))
@@ -63,8 +73,9 @@
 
 #context {
   let advance(body) = measure(body).width
-  let left-wires = e.inputs.map(w => w + (dir: "in")) + e.inouts.map(w => w + (dir: "inout"))
-  let right-wires = e.outputs.map(w => w + (dir: "out"))
+  // An inout drives the outside, as an output: it is drawn on the right, under the outputs.
+  let left-wires = e.inputs.map(w => w + (dir: "in"))
+  let right-wires = e.outputs.map(w => w + (dir: "out")) + e.inouts.map(w => w + (dir: "inout"))
   let widest(wires) = calc.max(-1pt, ..wires.map(w => advance(text(w.name))))
 
   // The title, in bold: Jura has no italic.
@@ -73,7 +84,6 @@
   let width = calc.max(widest(left-wires) + widest(right-wires) + 20pt, advance(title) + 20pt)
   let rows = calc.max(left-wires.len(), right-wires.len())
   let height = rows * rank-separation + rank-top-margin
-  if e.inouts.len() > 0 { height += inout-margin }
 
   // The wires are long enough for their bus width. The labels are drawn in 8 points,
   // but measured in 10, which leaves room around them.

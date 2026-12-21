@@ -25,6 +25,11 @@ def stroke_colors(svg):
     return {tuple(bytes.fromhex(value)) for value in re.findall(r'stroke="#([0-9a-f]{6})"', svg.read_text())}
 
 
+def fill_colors(svg):
+    """Distinct fill colors as (r, g, b) in 0..255, without fill="none"."""
+    return {tuple(bytes.fromhex(value)) for value in re.findall(r'fill="#([0-9a-f]{6})"', svg.read_text())}
+
+
 def png_size(png):
     """Width and height of a PNG file: bytes 16 to 24, as big-endian integers."""
     return struct.unpack(">II", png.read_bytes()[16:24])
@@ -82,7 +87,8 @@ def test_no_argument_gives_the_help(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-# CSS green is #008000, and #caf is #ccaaff.
+# CSS green is #008000, and #caf is #ccaaff. The text and the heads of the inout of demo.vhd are filled in it, and
+# the background in white.
 @pytest.mark.parametrize("color, rgb", [
     ("green", (0, 128, 0)),
     ("#caf", (204, 170, 255)),
@@ -92,6 +98,7 @@ def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
     result = run("pyV2S.py", "--format", "svg", "--foreground-color", color, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert stroke_colors(tmp_path / "InputGate.svg") == {rgb}
+    assert fill_colors(tmp_path / "InputGate.svg") == {rgb, (255, 255, 255)}
 
 
 # colour raises ValueError for an unknown name and AttributeError for a malformed hex code.
@@ -114,6 +121,41 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stdout == "e.svg\n"
     assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
+
+
+# An inout drives the outside, as an output: it is drawn on the right, on the row under the outputs. Its wire has a head
+# at each end: at the outer end, it points out; at the box, it points in.
+def test_inout_is_drawn_on_the_right_with_a_head_at_each_end(tmp_path):
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in bit; b : out bit; c : inout bit_vector(7 downto 0));\n"
+                                    "end e;\n")
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "e.svg").read_text()
+    # The wires, in the order drawn: a on the left, then b and c on the right, as (x at the box, y, signed length).
+    wires = [tuple(map(float, wire)) for wire in
+             re.findall(r'transform="translate\(([\d.]+) ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    assert len(wires) == 3
+    (ax, ay, a), (bx, by, b), (cx, cy, c) = wires
+    assert a < 0 < b == c and bx == cx > ax and cy == by + 15
+    # The heads, as (tip x, tip y, x of the base from the tip).
+    heads = [tuple(map(float, head)) for head in
+             re.findall(r'<path fill="#000000" fill-rule="nonzero" d="M 0 0m ([\d.]+) ([\d.]+)l (-?\d+) -3v 6', svg)]
+    assert heads == [(cx + c, cy, -6), (cx, cy, 6)]
+    # The bus slash is on the wire of c.
+    assert re.findall(r'transform="translate\(([\d.]+) [\d.]+\)" d="M 0 0l -6 6"', svg) == ["%g" % (cx + c / 2 + 3)]
+
+
+# An inout takes the room an output would take: the same width for its name, the same number of rows.
+def test_inout_takes_the_room_of_an_output(tmp_path):
+    sizes = {}
+    for mode in ("out", "inout"):
+        (tmp_path / mode).mkdir()
+        (tmp_path / mode / "e.vhd").write_text(
+            "entity e is\n  port (a : in bit; b : out bit; data_bus_name : %s bit_vector(7 downto 0));\nend e;\n" % mode)
+        result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / mode)
+        assert result.returncode == 0, result.stdout + result.stderr
+        sizes[mode] = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', (tmp_path / mode / "e.svg").read_text()).groups()
+    assert sizes["inout"] == sizes["out"]
 
 
 def test_no_file_is_a_usage_error(tmp_path):
