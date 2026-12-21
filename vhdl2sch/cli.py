@@ -14,7 +14,7 @@ from vhdl2sch.tools.options import Options
 
 
 """
-vhdl2sch takes a .vhd file and return a pdf : name_of_the_entity.pdf.
+vhdl2sch takes a .vhd file and return a pdf for each of its entities : name_of_the_entity.pdf.
 """
 
 
@@ -53,32 +53,35 @@ def main():
             continue
 
         # A file without an entity, as a package: nothing to write, and no error.
-        if reader.entity.name is None:
+        if not reader.entities:
             report("no entity, so nothing is written")
-            continue
-        # An entity without ports, as a test bench, has nothing to show: no file, in any format, as for a file without
-        # an entity.
-        if not reader.entity.ports:
-            report("%s has no ports, so nothing is written" % reader.entity.name)
-            continue
-
-        options.filename = output_name(reader.entity.name, options.format)
-        try:
-            if options.format.lower() == "json":
-                write_json(options.filename, reader.entity)
-                print(options.filename)
+        for entity in reader.entities:
+            messages.current_entity = None
+            # An entity without ports, as a test bench, has nothing to show: no file, in any format, as for a file
+            # without an entity.
+            if not entity.ports:
+                report("%s has no ports, so nothing is written" % entity.name)
                 continue
-            drawer = PdfDrawer(options.filename, reader.entity, options)
-        except ValueError as error:
-            report(error)
-            status = 1
-            continue
-        # A file that cannot be written, as in a folder without write access, does not stop the others.
-        except OSError as error:
-            report("%s is not written: %s" % (options.filename, error.strerror or error))
-            status = 1
-            continue
 
-        print(options.filename)
+            if len(reader.entities) > 1:
+                messages.current_entity = entity.name
+            options.filename = output_name(entity.name, options.format)
+            try:
+                if options.format.lower() == "json":
+                    write_json(options.filename, entity)
+                else:
+                    PdfDrawer(options.filename, entity, options)
+            except ValueError as error:
+                report(error)
+                status = 1
+                continue
+            # A file that cannot be written, as in a folder without write access, does not stop the others.
+            except OSError as error:
+                report("%s is not written: %s" % (options.filename, error.strerror or error))
+                status = 1
+                continue
+
+            print(options.filename)
+        messages.current_entity = None
 
     sys.exit(status)

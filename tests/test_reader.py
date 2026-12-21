@@ -52,14 +52,42 @@ def test_end_in_the_generic_clause(tmp_path, generic):
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 
-# Only the first entity is read; a message names the others, as for F2.vhd. An instance is no entity.
-def test_other_entities_are_named(tmp_path, capsys):
+# Every entity of the file is read, in its order, with its own ports and generics. An instance is no entity.
+def test_every_entity_is_read(tmp_path, capsys):
     path = tmp_path / "e.vhd"
-    path.write_text("entity first is\n  port (a : in std_logic);\nend first;\n\n"
+    path.write_text("entity first is\n  generic (g : bit_vector(3 downto 0));\n  port (a : out g'subtype);\nend first;\n\n"
                     "architecture rtl of first is\nbegin\n  u : entity work.second port map (b => a);\nend rtl;\n\n"
-                    "entity second is\n  port (b : in std_logic);\nend second;\n\nentity third is\nend third;\n")
-    entity = Vhdl_reader(str(path), Options()).entity
-    assert (entity.name, capsys.readouterr().err) == ("first", "vhdl2sch: only the first entity is read, first, not second, third\n")
+                    "entity second is\n  port (b : in bit; c : out g'subtype);\nend second;\n\n"
+                    "entity third is\nend third;\n")
+    entities = Vhdl_reader(str(path), Options()).entities
+    assert [(entity.name, [(wire.name, wire.dir, wire.width()) for wire in entity.ports]) for entity in entities] == [
+        ("first", [("a", "out", 4)]), ("second", [("b", "in", 1), ("c", "out", None)]), ("third", [])]
+    assert capsys.readouterr().err == ""
+
+
+# The use clauses before an entity are its own: those of the first entity are not those of the second, nor those of an
+# architecture between them.
+def test_each_entity_has_its_use_clauses(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("package p is\n  subtype t is bit;\nend;\npackage q is\n  subtype t is bit_vector(1 downto 0);\nend;\n"
+                    "use work.p.all;\nentity a is\n  port (x : in t);\nend a;\n"
+                    "architecture rtl of a is\n  use work.p.all;\nbegin\nend rtl;\n"
+                    "use work.q.all;\nentity b is\n  port (x : in t);\nend b;\n"
+                    "entity c is\n  port (x : in t);\nend c;\n")
+    entities = Vhdl_reader(str(path), Options()).entities
+    assert [(entity.name, entity.ports[0].width()) for entity in entities] == [("a", 1), ("b", 2), ("c", None)]
+
+
+# The package that two entities use is named once; a message on a port names its entity when the file has several.
+def test_messages_of_several_entities(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    entity = "use work.p.all;\nentity %s is\n  port (x : in t; %s : in bit);\nend;\n"
+    path.write_text(entity % ("a", "y") + entity % ("b", "y z"))
+    Vhdl_reader(str(path), Options())
+    assert capsys.readouterr().err.splitlines() == [
+        'vhdl2sch: b: y z: one name is expected before ":", so it is not read as a port',
+        "vhdl2sch: package p is not read, so the types it may declare are drawn by their names: give its file, or its "
+        "folder with -L"]
 
 
 # Only "entity name is" declares an entity: an instance in an architecture or a configuration, or a word "entity" at

@@ -76,7 +76,7 @@ def folder(value):
 def make_parser():
     parser = argparse.ArgumentParser(
         prog=PROG,
-        description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
+        description="For each VHDL FILE, draw the schematic of each of its entities in the current folder,\n"
                     "in a file named after the entity: myEntity.pdf by default.\n"
                     "The types of the ports are read in the packages of the files given,\n"
                     "and of the folders given with -L.",

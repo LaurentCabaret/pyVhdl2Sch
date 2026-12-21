@@ -359,6 +359,25 @@ def test_file_without_an_entity(tmp_path, fmt):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
+# Every entity of a file is drawn, in a file of its name. The messages name the entity, and an entity without ports, or
+# that cannot be written, does not stop the next ones.
+def test_every_entity_of_a_file(tmp_path):
+    (tmp_path / "bus.vhd").write_text(
+        "entity bus_switch is\n  port (a : in t);\nend;\nentity tb is\nend;\n"
+        "entity bus_reg is\n  port (a : in bit);\nend;\nentity bus_gate is\n  port (a : in bit; b : out bit);\nend;\n")
+    (tmp_path / "bus_reg.json").mkdir()
+    result = run("pyV2S.py", "--format", "json", "bus.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (1, "bus_switch.json\nbus_gate.json\n")
+    assert result.stderr == ("vhdl2sch: bus.vhd: tb has no ports, so nothing is written\n"
+                             "vhdl2sch: bus.vhd: bus_reg: bus_reg.json is not written: Is a directory\n")
+    ports = {name: json.loads((tmp_path / (name + ".json")).read_text())["ports"] for name in ("bus_switch", "bus_gate")}
+    assert {name: len(ports[name]) for name in ports} == {"bus_switch": 1, "bus_gate": 2}
+    result = run("pyV2S.py", "--format", "svg", "bus.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (0, "bus_switch.svg\nbus_reg.svg\nbus_gate.svg\n")
+    assert result.stderr.splitlines()[0] == ("vhdl2sch: bus.vhd: bus_switch: port a: the width of t is not known, so it "
+                                             "is labelled t")
+
+
 # An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
 @pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
 def test_entity_without_ports(tmp_path, fmt):
