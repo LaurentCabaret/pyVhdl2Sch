@@ -49,8 +49,8 @@ def png_first_pixel(png):
 
 
 def write_tall_entity(folder):
-    """Write tall.vhd, an entity with 201 ports, in folder."""
-    ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
+    """Write tall.vhd, an entity with 168 ports, in folder."""
+    ports = "".join("    i%d : in std_logic;\n" % n for n in range(167))
     (folder / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
 
 
@@ -136,7 +136,7 @@ def test_inout_is_drawn_on_the_right_with_a_head_at_each_end(tmp_path):
              re.findall(r'transform="translate\(([\d.]+) ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
     assert len(wires) == 3
     (ax, ay, a), (bx, by, b), (cx, cy, c) = wires
-    assert a < 0 < b == c and bx == cx > ax and cy == by + 15
+    assert a < 0 < b == c and bx == cx > ax and cy == by + 18
     # The heads, as (tip x, tip y, x of the base from the tip).
     heads = [tuple(map(float, head)) for head in
              re.findall(r'<path fill="#000000" fill-rule="nonzero" d="M 0 0m ([\d.]+) ([\d.]+)l (-?\d+) -3v 6', svg)]
@@ -156,6 +156,36 @@ def test_inout_takes_the_room_of_an_output(tmp_path):
         assert result.returncode == 0, result.stdout + result.stderr
         sizes[mode] = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', (tmp_path / mode / "e.svg").read_text()).groups()
     assert sizes["inout"] == sizes["out"]
+
+
+# The bus slash of a wire, which goes 3 points under it, does not touch the label of the wire under it, even a label
+# with an underscore or parentheses, which is set higher, as its ink goes under the baseline.
+def test_bus_slash_does_not_touch_the_label_under_it(tmp_path):
+    (tmp_path / "e.vhd").write_text(
+        "entity e is\n  generic (WIDTH : positive := 8; g_BUS_WIDTH : positive := 8; N : positive := 5);\n"
+        "  port (a : in std_logic_vector(WIDTH-1 downto 0);\n"
+        "        b : in std_logic_vector(g_BUS_WIDTH-1 downto 0);\n"
+        "        c : in std_logic_vector(integer(ceil(log2(real(N))))-1 downto 0);\n"
+        "        d : in std_logic_vector(7 downto 0);\n"
+        "        dout : out std_logic_vector(WIDTH-1 downto 0);\n"
+        "        level : out natural range 0 to 255);\nend e;\n")
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "e.svg").read_text()
+    wires = [tuple(map(float, w)) for w in re.findall(r'translate\(([\d.]+) ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    # A slash is drawn from 3 points over its wire to 3 points under it, 1 point thick.
+    slashes = {float(y) + 3 for y in re.findall(r'translate\([\d.]+ ([\d.]+)\)" d="M 0 0l -6 6"', svg)}
+    texts = [tuple(map(float, t)) for t in re.findall(r'<g transform="matrix\(1 0 0 -1 ([\d.]+) ([\d.]+)\)"', svg)]
+    gaps = []
+    for (x, y, length), (x2, y2, length2) in zip(wires, wires[1:]):
+        if length * length2 < 0 or y not in slashes:
+            continue
+        # The label of the wire under it: over that wire, between its ends. Its baseline is one ink height, descent
+        # included, over the wire, and its top at most one ink height over its baseline.
+        left, right = sorted((x2, x2 + length2))
+        (baseline,) = [ty for tx, ty in texts if y2 - 12 < ty < y2 and left <= tx <= right]
+        gaps.append(baseline - (y2 - baseline) - (y + 3 + 0.5))
+    assert len(gaps) == 4 and min(gaps) > 0, gaps
 
 
 def test_no_file_is_a_usage_error(tmp_path):
@@ -192,7 +222,7 @@ def test_output_that_cannot_be_written(tmp_path, fmt):
     assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
 
 
-# At -w400, tall.vhd is about 9050 pixels tall.
+# At -w400, tall.vhd is about 9060 pixels tall.
 def test_png_up_to_10000_pixels_tall(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "--format", "png", "-w400", "tall.vhd", cwd=tmp_path)
@@ -214,7 +244,7 @@ def test_png_background_is_white_by_default(tmp_path):
 def test_png_has_the_requested_width(tmp_path):
     result = run("pyV2S.py", "--format", "png", "-w10", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert png_size(tmp_path / "InputGate.png") == (10, 5)
+    assert png_size(tmp_path / "InputGate.png") == (10, 6)
 
 
 def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
@@ -237,7 +267,7 @@ def test_too_tall_png_is_reported(tmp_path):
 
 # At -w9476, this entity is 10001 pixels tall: see test_png_height_is_computed_in_32_bit_floats.
 def test_png_of_10001_pixels_is_refused(tmp_path):
-    ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(18))
+    ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(15))
     (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
     result = run("pyV2S.py", "--format", "png", "-w9476", "limit.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr

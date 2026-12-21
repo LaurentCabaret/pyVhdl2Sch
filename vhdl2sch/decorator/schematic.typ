@@ -9,7 +9,9 @@
 #let fg = rgb(e.fg)
 
 #let radius = 3pt
-#let rank-separation = 15pt
+// 18 points between the rows: the bus slash, which goes 3 points under its wire, clears by 2 points the label over
+// the wire under it, even a label set higher because it goes under its baseline (_, parentheses).
+#let rank-separation = 18pt
 #let rank-top-margin = 20pt
 #let default-line-length = 35pt
 #let margin = 7pt
