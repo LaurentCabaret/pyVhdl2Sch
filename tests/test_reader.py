@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from vhdl2sch.decorator import pdfdrawer
@@ -136,12 +138,12 @@ def test_declaration_without_a_colon(tmp_path, capsys):
     ("1E+1 downto 0", 11),
     ("N+1E+1 downto 0", "N+11"),
     ("N+2#1#E+2 downto 0", "N+5"),
-    # A literal that is a factor, as 1E+1 in 1E+1*2 or 2*1E+1, stays text in its term; W1E is a name.
-    ("1E+1*2 downto 0", "1E+1*2+1"),
-    ("N+1E+1/2 downto 0", "N+1E+1/2+1"),
-    ("2*1E+1 downto 0", "2*1E+1+1"),
-    ("2*1E+1 downto 5", "2*1E+1-4"),
-    ("N*1E+1 downto 0", "N*1E+1+1"),
+    # A literal that is a factor is computed too, as 1E+1 in 1E+1*2 or 2*1E+1; W1E is a name.
+    ("1E+1*2 downto 0", 21),
+    ("N+1E+1/2 downto 0", "N+6"),
+    ("2*1E+1 downto 0", 21),
+    ("2*1E+1 downto 5", 16),
+    ("N*1E+1 downto 0", "N*10+1"),
     ("W1E+1 downto 0", "W1E+2"),
     ("2#3# downto 0", "2#3#+1"),
     ("20#F# downto 0", "20#F#+1"),
@@ -168,7 +170,28 @@ def test_width_of_a_range_of_literals(tmp_path, bounds, width):
     ("N + M - 1 downto M", "N"),
     ("3 to N-1", "N-3"),
     ("N/2-1 downto 0", "N/2"),
-    ("N+N-1 downto 0", "N+N"),
+    ("N+N-1 downto 0", "2*N"),
+    # Spaces, parentheses, products and powers, as students write them; a number keeps its place in a product.
+    ("2 * N-1 downto 0", "2*N"),
+    ("(2 * N)-1 downto 0", "2*N"),
+    ("(N-1) downto 0", "N"),
+    ("(CHARS_PER_LINE * 8) -1 downto 0", "CHARS_PER_LINE*8"),
+    ("(8 * CHARS_PER_LINE) -1 downto 0", "8*CHARS_PER_LINE"),
+    ("((VSIZE*2)+3) downto 0", "VSIZE*2+4"),
+    ("VSIZE * 2+3 downto 0", "VSIZE*2+4"),
+    ("(2*4)-1 downto 0", 8),
+    ("2 ** n-1 downto 0", "2**n"),
+    ("2**3-1 downto 0", 8),
+    ("(N+1)/2-1 downto 0", "(N+1)/2"),
+    ("-N downto -2*N", "N+1"),
+    # A call is not computed; a conversion to an integer or a real keeps the value it is given.
+    ("integer(ceil(log2(real(NUM_INPUTS))))-1 downto 0", "ceil(log2(NUM_INPUTS))"),
+    ("INTEGER(ceil(log2(real(2*WIDTH+1)))) -1 downto 0", "ceil(log2(2*WIDTH+1))"),
+    ("f(N, M)-1 downto 0", "f(N,M)"),
+    ("a'length-1 downto 0", "a'length"),
+    # VHDL compares names in any case, but extended identifiers as written.
+    ("N-1 downto n-8", 8),
+    ("\\N\\-1 downto \\n\\-8", "N+8-n"),
     # The names cancel out: the width is a number.
     ("N-1 downto N-8", 8),
     ("N downto N", 1),
@@ -183,7 +206,60 @@ def test_width_of_a_symbolic_range(tmp_path, bounds, width):
     assert ports == [("a", "in", width)]
 
 
-@pytest.mark.parametrize("bounds", ["(N-1) downto 0", "2 * N - 1 downto 0"])
+# What is not computed keeps the parentheses its value needs; a sum is expanded by a number only.
+@pytest.mark.parametrize("bounds, width", [
+    ("2**(2*N)-1 downto 0", "2**(2*N)"),
+    ("2**(N+1)-1 downto 0", "2**(N+1)"),
+    ("(N*2)**2-1 downto 0", "(N*2)**2"),
+    ("(N+1)**2-1 downto 0", "(N+1)**2"),
+    ("N/(2*M)-1 downto 0", "N/(2*M)"),
+    ("N/(M+1)-1 downto 0", "N/(M+1)"),
+    ("2*(N/2)-1 downto 0", "2*(N/2)"),
+    ("M*(N/2)-1 downto 0", "M*(N/2)"),
+    ("N/2+N/2-1 downto 0", "2*(N/2)"),
+    ("(N+1)*(M+1)-1 downto 0", "(N+1)*(M+1)"),
+    ("8*(N+1)-1 downto 0", "8*N+8"),
+    ("(-7)/2 downto -4", 2),
+    ("8/0 downto 0", "8/0+1"),
+    ("2**63-1 downto 0", "2**63"),
+    ("2**(-1) downto 0", "2**(-1)+1"),
+    ("natural(N)-1 downto 0", "N"),
+    ("positive(N)-1 downto 0", "N"),
+    ("n+N-1 downto 0", "2*n"),
+    ("N*M-1 downto M*N-4", 4),
+    ("N*M-1 downto 0", "N*M"),
+    ("M*(N*2)-1 downto 0", "M*N*2"),
+    # A conversion to integer rounds a real: it is kept around one, as a conversion to real is but in a call.
+    ("integer(real(N)/real(M))-1 downto 0", "integer(real(N)/real(M))"),
+    ("integer(real(N))-1 downto 0", "N"),
+    ("log2(real(N))-1 downto 0", "log2(N)"),
+    # A function of a real gives a real, which a conversion to integer rounds; ceil, floor, round and trunc give a
+    # whole number.
+    ("integer(log2(real(N)))-1 downto 0", "integer(log2(N))"),
+    ("integer(sqrt(real(N)))-1 downto 0", "integer(sqrt(N))"),
+    ("integer(floor(log2(real(N))))-1 downto 0", "floor(log2(N))"),
+    ("integer(natural(real(N)/real(M)))-1 downto 0", "natural(real(N)/real(M))"),
+    # A real stays one in a sum, a product or a power.
+    ("integer(real(N)/real(M)+real(1))-1 downto 0", "integer(real(N)/real(M)+real(1))"),
+    ("integer(real(N)/real(M)*real(2))-1 downto 0", "integer(real(N)/real(M)*real(2))"),
+    ("integer((real(N)+real(1))*(real(M)/real(2)))-1 downto 0", "integer((real(N)+real(1))*(real(M)/real(2)))"),
+    ("integer((real(N)/real(M))**2)-1 downto 0", "integer((real(N)/real(M))**2)"),
+    ("(N+1)*(M/2)-1 downto 0", "(N+1)*(M/2)"),
+])
+def test_width_of_an_expression(tmp_path, bounds, width):
+    assert read_ports(tmp_path, "a : in std_logic_vector(%s)" % bounds) == [("a", "in", width)]
+
+
+# A product of sums is not expanded: 16 of them would give more than a million terms.
+def test_product_of_sums_is_read_at_once(tmp_path):
+    bounds = "*".join("(A%d+B%d)" % (i, i) for i in range(16))
+    start = time.time()
+    assert read_ports(tmp_path, "a : in std_logic_vector(%s downto 0)" % bounds)[0][2].startswith("(A0+B0)*(A1+B1)")
+    assert time.time() - start < 1
+
+
+@pytest.mark.parametrize("bounds", ["N mod 4 downto 0", "N-1 downto (0",
+                                    pytest.param("(" * 3000 + "N" + ")" * 3000 + "-1 downto 0", id="3000 parentheses")])
 def test_unsupported_range_is_reported(tmp_path, bounds):
     ports = read_ports(tmp_path, "b : in std_logic_vector(%s); a : in std_logic" % bounds)
     assert ports == [("b", "in", "????"), ("a", "in", 1)]

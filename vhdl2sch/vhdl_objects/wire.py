@@ -34,32 +34,277 @@ def integer(literal):
     return -value if match[1] == "-" else value
 
 
+# A bound, read as tokens: an integer literal, with its base and its exponent, as 16#F# or 1E+1; an extended
+# identifier, as \N\; a name, with its library and its package, as work.p.c, and its attributes, as a'length; "**";
+# or one of + - * / ( ) ,.
+EXTENDED = r"\\(?:[^\\]|\\\\)*\\"
+TOKEN = re.compile(r"(\d[\d_]*(?:#[\w.]*#)?(?:[eE][-+]?[\d_]+)?"
+                   r"|%s|[a-zA-Z]\w*(?:\.(?:[a-zA-Z]\w*|%s))*(?:'[a-zA-Z]\w*)*"
+                   r"|\*\*|[-+*/(),])" % (EXTENDED, EXTENDED))
+# A conversion to one of these types keeps the value of the bound, as integer(ceil(x)) is ceil(x).
+CONVERSIONS = ("integer", "natural", "positive", "real")
+# These functions of a real give a whole number, which a conversion to integer keeps, as in integer(ceil(log2(x))).
+WHOLE = ("ceil", "floor", "round", "trunc")
+
+
+def outside(text, operators):
+    """Whether one of the operators is written in text outside parentheses, as "/" in N/2 but not in f(N/2)."""
+    depth = 0
+    for part in re.findall(EXTENDED + r"|\*\*|.", text):
+        if part == "(":
+            depth += 1
+        elif part == ")":
+            depth -= 1
+        elif depth == 0 and part in operators:
+            return True
+    return False
+
+
+def key(name):
+    """A name as VHDL compares it: in small letters, but for its extended identifiers, whose case counts."""
+    return re.sub(EXTENDED + r"|[^\\]+", lambda part: part[0] if part[0][0] == "\\" else part[0].lower(), name)
+
+
+class Sum:
+    """A sum of terms with integer coefficients, as 2*N+4: a term is a product of names, () for the number alone.
+    A name can be a whole expression that is not computed, as ceil(log2(N)) or N/8; it is shown as written.
+    real says that the sum holds a real, as real(N)/real(M), which a conversion to integer rounds; argument is the
+    sum that a conversion to real is given, as N in real(N), else None; whole says that it is a call that gives a
+    whole number, as ceil(x)."""
+
+    def __init__(self, coefficients=None, shown=None, real=False):
+        self.coefficients = coefficients or {}
+        # By the key of a term: the term as it was first written, as N*M for (m, n), and whether its coefficient was
+        # written after it, as in N*8.
+        self.shown = shown or {}
+        self.real = real
+        self.argument = None
+        self.whole = False
+
+    @staticmethod
+    def name(text, real=False):
+        return Sum({(key(text),): 1}, {(key(text),): (text, False)}, real)
+
+    @staticmethod
+    def number(value):
+        return Sum({(): value})
+
+    def number_alone(self):
+        """The value of the sum, when it has no name; else None."""
+        return self.coefficients.get((), 0) if all(term == () for term in self.coefficients) else None
+
+    def add(self, other, sign=1):
+        """Adds sign times other to this sum, in place."""
+        for term, value in other.coefficients.items():
+            value = self.coefficients.get(term, 0) + sign * value
+            if value:
+                self.coefficients[term] = value
+            else:
+                self.coefficients.pop(term, None)
+            if term in other.shown:
+                self.shown.setdefault(term, other.shown[term])
+        self.real = self.real or other.real
+        return self
+
+    def times(self, other):
+        # A sum is expanded by a number only, as 2*(N+1); (N+1)*M stays as written.
+        if (len(self.coefficients) > 1 and other.number_alone() is None or
+                len(other.coefficients) > 1 and self.number_alone() is None):
+            return Sum.name("%s*%s" % (self.text(True), other.text(True, ("/",))), self.real or other.real)
+        product = Sum(real=self.real or other.real)
+        for term, value in self.coefficients.items():
+            for term2, value2 in other.coefficients.items():
+                (text, after), (text2, after2) = self.shown.get(term, ("", False)), other.shown.get(term2, ("", False))
+                both = tuple(sorted(term + term2))
+                # A number written after the names keeps its place, as the 8 of N*8.
+                after = (after or after2) if text and text2 else (text != "" or after2)
+                # M*(N/2) is not M*N/2, which divides M*N.
+                if text and outside(text2, ("/",)):
+                    text2 = "(%s)" % text2
+                written = ("*".join(part for part in (text, text2) if part), after)
+                product.add(Sum({both: value * value2}, {both: written} if both else {}))
+        return product
+
+    def text(self, operand=False, strict=()):
+        """The sum as text, as 2*N+4 or N*8+4, its terms in the order they were first written. As the operand of an
+        expression not computed, between parentheses when it has more than one term or a sign, as (N+1)/2, or one of
+        the operators strict outside parentheses, as the 2*M of N/(2*M)."""
+        text = ""
+        for term, value in self.coefficients.items():
+            if term == ():
+                text += "%+d" % value
+                continue
+            name, after = self.shown[term]
+            if abs(value) != 1:
+                # 2*(N/2) is not 2*N/2, which divides 2*N.
+                if not after and outside(name, ("/",)):
+                    name = "(%s)" % name
+                name = "%s*%d" % (name, abs(value)) if after else "%d*%s" % (abs(value), name)
+            text += ("-" if value < 0 else "+") + name
+        text = text.lstrip("+") or "0"
+        if operand and (len(self.coefficients) > 1 or text[0] == "-" or outside(text, strict)):
+            return "(%s)" % text
+        return text
+
+
+class Bound:
+    """Reads the tokens of a bound as a Sum. Raises ValueError on what it does not read."""
+
+    def __init__(self, text):
+        self.tokens, i, text = [], 0, text.strip()
+        while i < len(text):
+            match = TOKEN.match(text, i)
+            if not match:
+                raise ValueError(text[i:])
+            self.tokens.append(match[1])
+            i = match.end()
+            while i < len(text) and text[i].isspace():
+                i += 1
+        self.i = 0
+
+    def read(self):
+        value = self.expression()
+        if self.i != len(self.tokens):
+            raise ValueError(self.tokens[self.i])
+        return value
+
+    def peek(self):
+        return self.tokens[self.i] if self.i < len(self.tokens) else None
+
+    def take(self, expected=None):
+        token = self.peek()
+        if token is None or (expected is not None and token != expected):
+            raise ValueError(expected)
+        self.i += 1
+        return token
+
+    def expression(self):
+        sign = 1
+        if self.peek() in ("+", "-"):
+            sign = 1 if self.take() == "+" else -1
+        value = self.term()
+        if sign == 1 and self.peek() not in ("+", "-"):
+            # A term alone is given as read: the argument of a call can be a conversion, as real(N) in log2(real(N)).
+            return value
+        value = Sum().add(value, sign)
+        while self.peek() in ("+", "-"):
+            sign = 1 if self.take() == "+" else -1
+            value.add(self.term(), sign)
+        return value
+
+    def term(self):
+        value = self.factor()
+        while self.peek() in ("*", "/"):
+            if self.take() == "*":
+                value = value.times(self.factor())
+                continue
+            divisor = self.factor()
+            a, b = value.number_alone(), divisor.number_alone()
+            if a is not None and b:
+                # VHDL divides integers toward zero.
+                value = Sum.number((abs(a) // abs(b)) * (1 if (a < 0) == (b < 0) else -1))
+            else:
+                value = Sum.name("%s/%s" % (value.text(True), divisor.text(True, ("*", "/"))),
+                                 value.real or divisor.real)
+        return value
+
+    def factor(self):
+        value = self.primary()
+        if self.peek() == "**":
+            self.take()
+            exponent = self.primary()
+            a, b = value.number_alone(), exponent.number_alone()
+            # Computed only when it fits in an integer of VHDL, without computing a huge power first.
+            if a is not None and b is not None and 0 <= b <= 64 and abs(a ** b) < 2 ** 63:
+                return Sum.number(a ** b)
+            return Sum.name("%s**%s" % (value.text(True, ("*", "/", "**")), exponent.text(True, ("*", "/", "**"))),
+                            value.real or exponent.real)
+        return value
+
+    def primary(self):
+        token = self.take()
+        if token == "(":
+            value = self.expression()
+            self.take(")")
+            return value
+        if token[0].isdigit():
+            value = integer(token)
+            # A literal VHDL refuses, or that does not fit in 63 bits, stays as written.
+            return Sum.name(token) if value is None else Sum.number(value)
+        if token in ("+", "-", "*", "/", "**", ")", ","):
+            raise ValueError(token)
+        if self.peek() != "(":
+            return Sum.name(token)
+        self.take()
+        arguments = [self.expression()]
+        while self.peek() == ",":
+            self.take()
+            arguments.append(self.expression())
+        self.take(")")
+        if key(token) in CONVERSIONS and len(arguments) == 1:
+            (argument,) = arguments
+            # A conversion to real is kept but as the argument of a call, as in log2(real(N)), or of a conversion to
+            # integer, as in integer(real(N)), whose value it does not change. A conversion to integer is dropped,
+            # but around a real that it rounds, as integer(real(N)/real(M)).
+            if key(token) == "real":
+                converted = Sum.name("real(%s)" % argument.text(), True)
+                converted.argument = argument
+                return converted
+            if argument.argument is not None:
+                return argument.argument
+            if not argument.real or argument.whole:
+                return argument
+        # A function of a real gives a real, as log2(real(N)), which a conversion to integer rounds; a conversion
+        # kept, as natural(real(N)/real(M)), gives an integer.
+        real = key(token) not in CONVERSIONS and any(argument.real for argument in arguments)
+        arguments = [argument if argument.argument is None else argument.argument for argument in arguments]
+        called = Sum.name("%s(%s)" % (token, ",".join(argument.text() for argument in arguments)), real)
+        called.whole = key(token) in WHOLE
+        return called
+
+
 def range_width(up, low):
-    """up - low + 1, for bounds that add and subtract integers and other terms, as N/2+M-1: a number when the terms
-    fold to an integer alone, as in 16#8#-1 downto 0 or N-1 downto N-8, 0 for a null range, else text. A product
-    of literals, as 2*4, is a term that is not computed: it stays text."""
-    upper, lower = integer(up), integer(low)
-    if upper is not None and lower is not None:
-        return max(upper - lower + 1, 0)
-    coefficients = {}
-    for sign, bound in ((1, up), (-1, low), (1, "1")):
-        # A literal keeps its exponent and its "+" inside its term, as in the 1E+1 of N+1E+1, 1E+1*2 or 2*1E+1,
-        # and not inside a name, as W1E+1. A term is folded only when it is a literal alone.
-        for minus, term in re.findall(r"(-?)((?:(?<![\w#])\d[\w#]*[eE]\+\d[\d_]*|[^+-])+)", bound):
-            value = -sign if minus else sign
-            literal = integer(term)
-            if literal is not None:
-                term, value = "", value * literal
-            coefficients[term] = coefficients.get(term, 0) + value
-    if not any(value for term, value in coefficients.items() if term):
-        return max(coefficients.get("", 0), 0)
-    width = ""
-    for term, value in coefficients.items():
-        if term:
-            width += (("-" if value < 0 else "+") + term) * abs(value)
-        elif value:
-            width += "%+d" % value
-    return width.lstrip("+")
+    """up - low + 1, for bounds written as expressions of integers and names, with + - * / ** and calls, as
+    (2 * N)-1: a number when the names cancel out or there are none, as in 16#8#-1 downto 0 or N-1 downto N-8, 0
+    for a null range; else text, as 2*N, where what is not computed stays as written, as N/8 or ceil(log2(N)).
+    None for a bound it does not read, as N mod 4."""
+    try:
+        width = Sum().add(Bound(up).read()).add(Bound(low).read(), -1).add(Sum.number(1))
+    # Too many parentheses, one inside the other, exceed the depth of the Python stack.
+    except (ValueError, RecursionError):
+        return None
+    number = width.number_alone()
+    return width.text() if number is None else max(number, 0)
+
+
+def depth_zero(words):
+    """The indexes of the words outside parentheses. The words are cut as the reader cuts them: "(" is a word, but
+    ")-1" is one too."""
+    depth, indexes = 0, []
+    for i, word in enumerate(words):
+        if depth == 0:
+            indexes.append(i)
+        bare = re.sub(EXTENDED, "", word)
+        depth += bare.count("(") - bare.count(")")
+    return indexes
+
+
+def vector_width(words):
+    """The width of the range of a vector, as the words of its constraint give it: "a downto b" or "a to b", after
+    the type of its index or not, as in (natural range 7 downto 0). None when it is not one range."""
+    outside = depth_zero(words)
+    ranges = [i for i in outside if words[i].lower() == "range"]
+    if ranges:
+        words = words[ranges[-1] + 1:]
+        outside = depth_zero(words)
+    directions = [i for i in outside if words[i].lower() in ("to", "downto")]
+    if len(directions) != 1:
+        return None
+    i = directions[0]
+    up, low = " ".join(words[:i]), " ".join(words[i + 1:])
+    if words[i].lower() == "to":
+        up, low = low, up
+    return range_width(up, low)
 
 
 def range_bits(words):
@@ -125,15 +370,8 @@ class Wire:
             if self.integer_range is None:
                 return 32 if name == "integer" else 31
             return range_bits(self.integer_range)
-        bounds = self.constraint or []
-        # The range can follow the type of the index, as in (natural range 7 downto 0).
-        if len(bounds) == 5 and bounds[1].lower() == "range":
-            bounds = bounds[2:]
-        if name in VECTORS and len(bounds) == 3:
-            if bounds[1].lower() == "downto":
-                return range_width(bounds[0], bounds[2])
-            if bounds[1].lower() == "to":
-                return range_width(bounds[2], bounds[0])
+        if name in VECTORS and self.constraint:
+            return vector_width(self.constraint)
         return None
 
     def declared(self):
