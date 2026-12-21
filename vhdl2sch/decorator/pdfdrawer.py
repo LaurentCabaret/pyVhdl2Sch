@@ -114,19 +114,10 @@ def is_clock(wire):
 
 
 class PdfDrawer:
-    """Draws the schematic of an entity in filename, as PDF, SVG or PNG (options.format)."""
+    """Draws the schematic of an entity, as PdfDrawer.data gives it, in filename, as PDF, SVG or PNG
+    (options.format)."""
 
-    def __init__(self, filename, entity, options):
-        # The names are drawn plain: \ent A\ as ent A.
-        data = {
-            "name": plain(entity.name),
-            "fg": self.hex_color(options.color, "foreground", "black"),
-            "bg": self.hex_color(options.background_color, "background", "white"),
-            "inputs": [self.wire(w) for w in entity.inputs],
-            # A linkage port has no direction: it is drawn as an inout.
-            "inouts": [self.wire(w) for w in entity.inouts + entity.linkages],
-            "outputs": [self.wire(w) for w in entity.outputs],
-        }
+    def __init__(self, filename, data, options):
         # Only the fonts shipped with the package: the drawing is the same everywhere.
         compiler = typst.Compiler(TEMPLATE, font_paths=[FONTS], ignore_system_fonts=True,
                                   sys_inputs={"entity": json.dumps(data)})
@@ -143,7 +134,23 @@ class PdfDrawer:
         else:
             compiler.compile(output=filename, format=fmt)
 
-    def hex_color(self, name, which, default):
+    @classmethod
+    def data(cls, entity, options):
+        """What the schematic of an entity shows, as schematic.typ reads it: two entities with the same data have the
+        same schematic."""
+        # The names are drawn plain: \ent A\ as ent A.
+        return {
+            "name": plain(entity.name),
+            "fg": cls.hex_color(options.color, "foreground", "black"),
+            "bg": cls.hex_color(options.background_color, "background", "white"),
+            "inputs": [cls.wire(w) for w in entity.inputs],
+            # A linkage port has no direction: it is drawn as an inout.
+            "inouts": [cls.wire(w) for w in entity.inouts + entity.linkages],
+            "outputs": [cls.wire(w) for w in entity.outputs],
+        }
+
+    @staticmethod
+    def hex_color(name, which, default):
         try:
             color = Color(name)
         except (ValueError, AttributeError):

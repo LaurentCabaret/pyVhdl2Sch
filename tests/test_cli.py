@@ -378,6 +378,37 @@ def test_every_entity_of_a_file(tmp_path):
                                              "is labelled t")
 
 
+# Two files can declare an entity of the same name. The first schematic is kept: a different one does not replace it,
+# with a message and the status 1; the same one is not written again, and is no error.
+@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+def test_entities_of_the_same_name(tmp_path, fmt):
+    entity = "entity adc is\n  port (a : in bit; q : out %s);\nend;\narchitecture %s of adc is\nbegin\nend;\n"
+    for name, q in (("series7", "bit"), ("ultrascale", "bit_vector(1 downto 0)"), ("dummy", "bit")):
+        (tmp_path / (name + ".vhd")).write_text(entity % (q, name))
+    alone = run("pyV2S.py", "--format", "json", "series7.vhd", cwd=tmp_path)
+    assert (alone.returncode, alone.stdout, alone.stderr) == (0, "adc.json\n", "")
+    document = (tmp_path / "adc.json").read_bytes()
+    result = run("pyV2S.py", "--format", fmt, "series7.vhd", "dummy.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
+    result = run("pyV2S.py", "--format", fmt, "series7.vhd", "ultrascale.vhd", "dummy.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (1, "adc.%s\n" % fmt)
+    assert result.stderr == ("vhdl2sch: ultrascale.vhd: adc.%s is not written: it would replace the one of series7.vhd, "
+                             "which is different; draw this file from another folder\n" % fmt)
+    assert fmt != "json" or (tmp_path / "adc.json").read_bytes() == document
+    # The file of an earlier run is replaced.
+    result = run("pyV2S.py", "--format", fmt, "ultrascale.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
+
+
+# Two names that differ by their case are two files, but on a file system without case, as that of macOS.
+def test_entities_whose_names_differ_by_their_case(tmp_path):
+    (tmp_path / "a.vhd").write_text("entity Top is\n  port (a : in bit);\nend;\n")
+    (tmp_path / "b.vhd").write_text("entity top is\n  port (a : in bit);\nend;\n")
+    without_case = (tmp_path / "A.VHD").exists()
+    result = run("pyV2S.py", "--format", "svg", "a.vhd", "b.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == ((1, "Top.svg\n") if without_case else (0, "Top.svg\ntop.svg\n"))
+
+
 # An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
 @pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
 def test_entity_without_ports(tmp_path, fmt):

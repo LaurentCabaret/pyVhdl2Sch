@@ -22,11 +22,15 @@ def port(wire):
     }
 
 
-def write_json(filename, entity):
-    """Writes the entity in filename, in JSON: the name and the version of the format, then the name of the entity
-    and its ports, in the order of the file."""
+def document(entity):
+    """The entity as its JSON file gives it: the name and the version of the format, then the name of the entity and
+    its ports, in the order of the file."""
+    return {"format": "vhdl2sch-entity", "version": "0.0", "entity": entity.name,
+            "ports": [port(wire) for wire in entity.ports]}
+
+
+def write_json(filename, data):
+    """Writes a document in filename, in JSON."""
     with open(filename, "w", encoding="utf-8") as file:
-        document = {"format": "vhdl2sch-entity", "version": "0.0", "entity": entity.name,
-                    "ports": [port(wire) for wire in entity.ports]}
-        json.dump(document, file, indent=2, ensure_ascii=False)
+        json.dump(data, file, indent=2, ensure_ascii=False)
         file.write("\n")
