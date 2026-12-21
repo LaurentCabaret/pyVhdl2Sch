@@ -13,7 +13,7 @@ from colour import Color
 from vhdl2sch.file_manager.lexer import plain
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import MAX_PNG_SIDE
-from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS
+from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS, integer_bounds
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -43,6 +43,7 @@ def lower_case(name):
 
 def label(wire):
     """The label of a port: its width as Wire.width gives it. When the width is not known:
+    for an integer whose range holds a name, its range, as 0 to DEPTH for natural range 0 to DEPTH;
     "????" for a vector with another range or a range the reader does not read, and for an integer with a range
     of other bounds, and the name of the type for a vector without a range, a type of SIMULATION or any other type,
     all with a message."""
@@ -59,7 +60,13 @@ def label(wire):
         report("port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
               % (wire.name, wire.subtype(), drawn))
         return drawn
-    if type_mark.rsplit(".", 1)[-1] in INTEGERS:
+    # An integer, written as such, or through a package or the subtype of a generic, as g'subtype.
+    if lower_case(wire.standard().type_mark).rsplit(".", 1)[-1] in INTEGERS:
+        # Its bits depend on a name, as in natural range 0 to DEPTH: it is labelled with its range, 0 to DEPTH.
+        bounds = integer_bounds(wire.standard().integer_range or [])
+        if bounds is not None:
+            left, direction, right = bounds
+            return plain("%s %s %s" % (left.text(), direction, right.text()))
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     if type_mark.rsplit(".", 1)[-1] in VECTORS:

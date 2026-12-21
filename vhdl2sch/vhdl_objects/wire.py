@@ -307,17 +307,38 @@ def vector_width(words):
     return range_width(up, low)
 
 
+def integer_bounds(words):
+    """The bounds of the range of an integer, as the words "0 to DEPTH" give it: (left, direction, right), the
+    bounds read as Sums, as range_width reads those of a vector. None when it is not one range, or a bound is not
+    read."""
+    directions = [i for i in depth_zero(words) if words[i].lower() in ("to", "downto")]
+    if len(directions) != 1:
+        return None
+    i = directions[0]
+    try:
+        left, right = Bound(" ".join(words[:i])).read(), Bound(" ".join(words[i + 1:])).read()
+    # Too many parentheses, one inside the other, exceed the depth of the Python stack.
+    except (ValueError, RecursionError):
+        return None
+    return left, words[i].lower(), right
+
+
 def range_bits(words):
-    """The fewest bits that hold every value of a range of integer literals, as the words "0 to 64" (7) or
-    "-128 to 127" (8): unsigned when no bound is negative, else in two's complement; 0 for a null range.
-    None when a bound is not an integer literal, or the range has no "to" or "downto"."""
+    """The fewest bits that hold every value of a range of integers, as the words "0 to 64" (7), "-128 to 127" (8)
+    or "0 to 2**8-1" (8): unsigned when no bound is negative, else in two's complement; 0 for a null range.
+    None when a bound is not a number, as in "0 to DEPTH", or the range has no "to" or "downto"."""
     directions = [i for i, word in enumerate(words) if word.lower() in ("to", "downto")]
     if not directions:
         return None
     i = directions[0]
     left, right = integer("".join(words[:i])), integer("".join(words[i + 1:]))
     if left is None or right is None:
-        return None
+        bounds = integer_bounds(words)
+        if bounds is None:
+            return None
+        left, right = bounds[0].number_alone(), bounds[2].number_alone()
+        if left is None or right is None:
+            return None
     low, high = (left, right) if words[i].lower() == "to" else (right, left)
     if low > high:
         return 0
