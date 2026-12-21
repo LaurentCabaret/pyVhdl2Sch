@@ -22,7 +22,7 @@ end fifo;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo.svg" width="350" alt="The schematic of the entity fifo">
 
-`vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits. `clk` is marked as a clock, from its name.
+`vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic, or by a constant of a package, keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits, but an integer range whose bound holds a name, as `0 to WIDTH-1`, is drawn `????`, with a message. `clk` is marked as a clock, from its name.
 
 vhdl2sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`vhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of the first Vhdl2Sch, which was based on Qt and LaTeX. Until 0.4.0, it was named pyVhdl2Sch, its command pyV2S, and its JSON format `pyvhdl2sch-entity`.
 
@@ -148,7 +148,7 @@ The standard output gets the names of the files written, one per line, and nothi
 
 vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`.
 
-A type declared in a package of the project is drawn as its declaration says, when vhdl2sch reads that package: give its file with the others, or its folder with `-L`. With the surf library, `vhdl2sch -L surf UartWrapper.vhd` draws `sl`, which surf declares as a subtype of `std_logic`, as one wire, and `slv(7 downto 0)` as a bus of 8. Only the packages that the entity uses, in its `use` clauses, count, as in VHDL. vhdl2sch follows the subtypes, the arrays with one index of one-wire elements and the integer ranges. A record, an enumeration or an array of vectors keeps the name of its type, and vhdl2sch says so; when the entity uses a package that is not read, it says that too.
+A type declared in a package of the project is drawn as its declaration says, when vhdl2sch reads that package: give its file with the others, or its folder with `-L`. With the surf library, `vhdl2sch -L surf UartWrapper.vhd` draws `sl`, which surf declares as a subtype of `std_logic`, as one wire, and `slv(7 downto 0)` as a bus of 8. Only the packages that the entity uses, in its `use` clauses, count, as in VHDL. vhdl2sch follows the subtypes, the arrays with one index of one-wire elements and the integer ranges. The width of a vector set by a constant of a package keeps its name, as `N` in `N-1 downto 0`, even when vhdl2sch reads the package. A record, an enumeration or an array of vectors keeps the name of its type, and vhdl2sch says so; when the entity uses a package that is not read, it says that too.
 
 The PDF has a very narrow bounding box, so you can include it in a LaTeX document, for example.
 

@@ -738,6 +738,27 @@ def test_types_of_a_package_of_another_file(tmp_path):
     assert [wire.width() for wire in entity.ports] == [1, "N"]
 
 
+# A width set by a constant of a package keeps its name, as the README says, even when the package is read: in the
+# file of the entity, or in a folder given with -L.
+@pytest.mark.parametrize("apart", [False, True])
+def test_constant_of_a_package_keeps_its_name(tmp_path, apart):
+    package = "package c is\n  constant N : integer := 8;\nend;\n"
+    text = ("library ieee;\nuse ieee.std_logic_1164.all;\nuse work.c.all;\nentity e is\n"
+            "  port (a : in std_logic_vector(N-1 downto 0); b : out std_logic_vector(N*2+3 downto 0));\nend e;\n")
+    library = None
+    if apart:
+        library = Library()
+        (tmp_path / "lib").mkdir()
+        (tmp_path / "lib" / "c.vhd").write_text(package)
+        library.read_folder(str(tmp_path / "lib"))
+    else:
+        text = package + text
+    path = tmp_path / "e.vhd"
+    path.write_text(text)
+    entity = Vhdl_reader(str(path), Options(), library).entity
+    assert [pdfdrawer.label(wire) for wire in entity.ports] == ["N", "N*2+4"]
+
+
 # A declaration that names itself is not followed forever.
 def test_type_that_names_itself(tmp_path):
     path = tmp_path / "e.vhd"
