@@ -1,8 +1,10 @@
 import json
+import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import tomllib
 import zlib
 from pathlib import Path
@@ -10,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "pyvhdl2sch" / "demo.vhd"
+DEMO = ROOT / "datas" / "test_files" / "demo.vhd"
 
 
 def run(script, *args, cwd):
@@ -21,6 +23,11 @@ def run(script, *args, cwd):
 def stroke_colors(svg):
     """Distinct stroke colors as (r, g, b) in 0..255. Typst writes them in hex: stroke="#008000"."""
     return {tuple(bytes.fromhex(value)) for value in re.findall(r'stroke="#([0-9a-f]{6})"', svg.read_text())}
+
+
+def fill_colors(svg):
+    """Distinct fill colors as (r, g, b) in 0..255, without fill="none"."""
+    return {tuple(bytes.fromhex(value)) for value in re.findall(r'fill="#([0-9a-f]{6})"', svg.read_text())}
 
 
 def png_size(png):
@@ -42,8 +49,8 @@ def png_first_pixel(png):
 
 
 def write_tall_entity(folder):
-    """Write tall.vhd, an entity with 201 ports, in folder."""
-    ports = "".join("    i%d : in std_logic;\n" % n for n in range(200))
+    """Write tall.vhd, an entity with 168 ports, in folder."""
+    ports = "".join("    i%d : in std_logic;\n" % n for n in range(167))
     (folder / "tall.vhd").write_text("entity tall is\n  port (\n%s    q : out std_logic\n  );\nend tall;\n" % ports)
 
 
@@ -56,23 +63,32 @@ def test_schematic_of_a_dashed_file_name(tmp_path, path):
     assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
 
 
-def test_only_pyV2S_is_installed():
+def test_only_vhdl2sch_is_installed():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert project["project"]["scripts"] == {"pyV2S": "pyvhdl2sch.cli:main"}
+    assert project["project"]["scripts"] == {"vhdl2sch": "vhdl2sch.cli:main"}
     assert "py-modules" not in project["tool"]["setuptools"]
 
 
-# Without any argument, the usage and a message go to stderr, as for an error, but the demo entity is drawn.
-def test_demo_from_any_folder(tmp_path):
-    result = run("pyV2S.py", cwd=tmp_path)
+def test_python_m_vhdl2sch_draws(tmp_path):
+    env = dict(os.environ, PYTHONPATH=str(ROOT))
+    result = subprocess.run([sys.executable, "-m", "vhdl2sch", str(DEMO)], cwd=tmp_path, env=env,
+                            capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr.startswith("usage: pyV2S")
-    assert result.stderr.endswith("\npyV2S: no VHDL file given, so the demo entity is drawn\n")
-    assert result.stdout == "The schematic was generated and named : InputGate.pdf\n"
-    assert (tmp_path / "InputGate.pdf").is_file(), result.stdout + result.stderr
+    assert (tmp_path / "InputGate.pdf").is_file()
 
 
-# CSS green is #008000, and #caf is #ccaaff.
+# Without any argument, the help goes to stderr, as for an error, and nothing is written.
+def test_no_argument_gives_the_help(tmp_path):
+    result = run("pyV2S.py", cwd=tmp_path)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.stdout == ""
+    assert result.stderr.startswith("usage: vhdl2sch")
+    assert "Report bugs to:" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+# CSS green is #008000, and #caf is #ccaaff. The text and the heads of the inout of demo.vhd are filled in it, and
+# the background in white.
 @pytest.mark.parametrize("color, rgb", [
     ("green", (0, 128, 0)),
     ("#caf", (204, 170, 255)),
@@ -82,6 +98,7 @@ def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
     result = run("pyV2S.py", "--format", "svg", "--foreground-color", color, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert stroke_colors(tmp_path / "InputGate.svg") == {rgb}
+    assert fill_colors(tmp_path / "InputGate.svg") == {rgb, (255, 255, 255)}
 
 
 # colour raises ValueError for an unknown name and AttributeError for a malformed hex code.
@@ -93,7 +110,7 @@ def test_svg_drawn_in_the_foreground_color(tmp_path, color, rgb):
 def test_unknown_color_is_reported(tmp_path, args, warning):
     result = run("pyV2S.py", *args, str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: %s: %s\n" % (DEMO, warning)
+    assert result.stderr == "vhdl2sch: %s: %s\n" % (DEMO, warning)
 
 
 def test_linkage_port_is_drawn_as_an_inout(tmp_path):
@@ -102,15 +119,80 @@ def test_linkage_port_is_drawn_as_an_inout(tmp_path):
         (tmp_path / mode / "e.vhd").write_text("entity e is\n  port (a : in std_logic; vref : %s std_logic);\nend;\n" % mode)
         result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / mode)
         assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout == "The schematic was generated and named : e.svg\n"
+        assert result.stdout == "e.svg\n"
     assert (tmp_path / "linkage" / "e.svg").read_bytes() == (tmp_path / "inout" / "e.svg").read_bytes()
+
+
+# An inout drives the outside, as an output: it is drawn on the right, on the row under the outputs. Its wire has a head
+# at each end: at the outer end, it points out; at the box, it points in.
+def test_inout_is_drawn_on_the_right_with_a_head_at_each_end(tmp_path):
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in bit; b : out bit; c : inout bit_vector(7 downto 0));\n"
+                                    "end e;\n")
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "e.svg").read_text()
+    # The wires, in the order drawn: a on the left, then b and c on the right, as (x at the box, y, signed length).
+    wires = [tuple(map(float, wire)) for wire in
+             re.findall(r'transform="translate\(([\d.]+) ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    assert len(wires) == 3
+    (ax, ay, a), (bx, by, b), (cx, cy, c) = wires
+    assert a < 0 < b == c and bx == cx > ax and cy == by + 18
+    # The heads, as (tip x, tip y, x of the base from the tip).
+    heads = [tuple(map(float, head)) for head in
+             re.findall(r'<path fill="#000000" fill-rule="nonzero" d="M 0 0m ([\d.]+) ([\d.]+)l (-?\d+) -3v 6', svg)]
+    assert heads == [(cx + c, cy, -6), (cx, cy, 6)]
+    # The bus slash is on the wire of c.
+    assert re.findall(r'transform="translate\(([\d.]+) [\d.]+\)" d="M 0 0l -6 6"', svg) == ["%g" % (cx + c / 2 + 3)]
+
+
+# An inout takes the room an output would take: the same width for its name, the same number of rows.
+def test_inout_takes_the_room_of_an_output(tmp_path):
+    sizes = {}
+    for mode in ("out", "inout"):
+        (tmp_path / mode).mkdir()
+        (tmp_path / mode / "e.vhd").write_text(
+            "entity e is\n  port (a : in bit; b : out bit; data_bus_name : %s bit_vector(7 downto 0));\nend e;\n" % mode)
+        result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / mode)
+        assert result.returncode == 0, result.stdout + result.stderr
+        sizes[mode] = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', (tmp_path / mode / "e.svg").read_text()).groups()
+    assert sizes["inout"] == sizes["out"]
+
+
+# The bus slash of a wire, which goes 3 points under it, does not touch the label of the wire under it, even a label
+# with an underscore or parentheses, which is set higher, as its ink goes under the baseline.
+def test_bus_slash_does_not_touch_the_label_under_it(tmp_path):
+    (tmp_path / "e.vhd").write_text(
+        "entity e is\n  generic (WIDTH : positive := 8; g_BUS_WIDTH : positive := 8; N : positive := 5);\n"
+        "  port (a : in std_logic_vector(WIDTH-1 downto 0);\n"
+        "        b : in std_logic_vector(g_BUS_WIDTH-1 downto 0);\n"
+        "        c : in std_logic_vector(integer(ceil(log2(real(N))))-1 downto 0);\n"
+        "        d : in std_logic_vector(7 downto 0);\n"
+        "        dout : out std_logic_vector(WIDTH-1 downto 0);\n"
+        "        level : out natural range 0 to 255);\nend e;\n")
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    svg = (tmp_path / "e.svg").read_text()
+    wires = [tuple(map(float, w)) for w in re.findall(r'translate\(([\d.]+) ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    # A slash is drawn from 3 points over its wire to 3 points under it, 1 point thick.
+    slashes = {float(y) + 3 for y in re.findall(r'translate\([\d.]+ ([\d.]+)\)" d="M 0 0l -6 6"', svg)}
+    texts = [tuple(map(float, t)) for t in re.findall(r'<g transform="matrix\(1 0 0 -1 ([\d.]+) ([\d.]+)\)"', svg)]
+    gaps = []
+    for (x, y, length), (x2, y2, length2) in zip(wires, wires[1:]):
+        if length * length2 < 0 or y not in slashes:
+            continue
+        # The label of the wire under it: over that wire, between its ends. Its baseline is one ink height, descent
+        # included, over the wire, and its top at most one ink height over its baseline.
+        left, right = sorted((x2, x2 + length2))
+        (baseline,) = [ty for tx, ty in texts if y2 - 12 < ty < y2 and left <= tx <= right]
+        gaps.append(baseline - (y2 - baseline) - (y + 3 + 0.5))
+    assert len(gaps) == 4 and min(gaps) > 0, gaps
 
 
 def test_no_file_is_a_usage_error(tmp_path):
     result = run("pyV2S.py", "-v", cwd=tmp_path)
     assert result.returncode == 2, result.stdout + result.stderr
-    assert result.stderr.startswith("usage: pyV2S")
-    assert result.stderr.endswith("pyV2S: error: no VHDL file given\n")
+    assert result.stderr.startswith("usage: vhdl2sch")
+    assert result.stderr.endswith("vhdl2sch: error: no VHDL file given\n")
 
 
 @pytest.mark.parametrize("path, message", [("absent.vhd", "No such file or directory"), ("rtl", "Is a directory")])
@@ -118,7 +200,7 @@ def test_unreadable_file_is_reported(tmp_path, path, message):
     (tmp_path / "rtl").mkdir()
     result = run("pyV2S.py", path, cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: %s: %s\n" % (path, message)
+    assert result.stderr == "vhdl2sch: %s: %s\n" % (path, message)
 
 
 def test_files_after_an_unreadable_one_are_processed(tmp_path):
@@ -135,12 +217,12 @@ def test_output_that_cannot_be_written(tmp_path, fmt):
     result = run("pyV2S.py", "--format", fmt, str(DEMO), "b.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
     # Typst adds "(os error 21)" for svg.
-    assert re.fullmatch(r"pyV2S: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
+    assert re.fullmatch(r"vhdl2sch: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
                         result.stderr)
     assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
 
 
-# At -w400, tall.vhd is about 9050 pixels tall.
+# At -w400, tall.vhd is about 9060 pixels tall.
 def test_png_up_to_10000_pixels_tall(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "--format", "png", "-w400", "tall.vhd", cwd=tmp_path)
@@ -162,7 +244,7 @@ def test_png_background_is_white_by_default(tmp_path):
 def test_png_has_the_requested_width(tmp_path):
     result = run("pyV2S.py", "--format", "png", "-w10", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert png_size(tmp_path / "InputGate.png") == (10, 5)
+    assert png_size(tmp_path / "InputGate.png") == (10, 6)
 
 
 def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
@@ -178,18 +260,18 @@ def test_too_tall_png_is_reported(tmp_path):
     write_tall_entity(tmp_path)
     result = run("pyV2S.py", "--format", "png", "-w600", "tall.vhd", str(DEMO), cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert re.fullmatch(r"pyV2S: tall\.vhd: tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w\n", result.stderr)
+    assert re.fullmatch(r"vhdl2sch: tall\.vhd: tall\.png would be \d+ pixels tall, more than 10000: use a smaller -w\n", result.stderr)
     assert not (tmp_path / "tall.png").exists()
     assert (tmp_path / "InputGate.png").is_file(), result.stdout + result.stderr
 
 
 # At -w9476, this entity is 10001 pixels tall: see test_png_height_is_computed_in_32_bit_floats.
 def test_png_of_10001_pixels_is_refused(tmp_path):
-    ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(18))
+    ports = "".join("    %s%d : in std_logic;\n" % ("a" * 23, n) for n in range(15))
     (tmp_path / "limit.vhd").write_text("entity limit is\n  port (\n%s    q : out std_logic\n  );\nend limit;\n" % ports)
     result = run("pyV2S.py", "--format", "png", "-w9476", "limit.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: limit.vhd: limit.png would be 10001 pixels tall, more than 10000: use a smaller -w\n"
+    assert result.stderr == "vhdl2sch: limit.vhd: limit.png would be 10001 pixels tall, more than 10000: use a smaller -w\n"
     assert not (tmp_path / "limit.png").exists()
 
 
@@ -215,9 +297,9 @@ def test_json_of_the_ports(tmp_path):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
     result = run("pyV2S.py", "--format", "json", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "The JSON was generated and named : e.json\n"
+    assert result.stdout == "e.json\n"
     assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
-        "format": "pyvhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
+        "format": "vhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
         {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
          "width": 1},
         {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "element_constraints": [],
@@ -244,10 +326,26 @@ def test_messages_name_their_file_in_order(tmp_path):
     result = subprocess.run([str(ROOT / "pyV2S.py"), "--format", "svg", "a.vhd", "b.vhd"], cwd=tmp_path,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert result.stdout.splitlines() == [
-        "pyV2S: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
-        "The schematic was generated and named : a.svg",
-        "pyV2S: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
-        "The schematic was generated and named : b.svg"]
+        "vhdl2sch: a.vhd: port d: the width of t_rec is not known, so it is labelled t_rec",
+        "a.svg",
+        "vhdl2sch: b.vhd: port r: real is not synthesisable, so it is drawn as a dashed line labelled real",
+        "b.svg"]
+
+
+# The ports read go to stderr, so that stdout keeps only the names of the files written, in order with them.
+def test_verbose_mode_writes_on_stderr(tmp_path):
+    for name in ("a", "b"):
+        (tmp_path / ("%s.vhd" % name)).write_text("entity %s is\n  port (d : in bit);\nend %s;\n" % (name, name))
+    result = run("pyV2S.py", "-v", "--format", "svg", "a.vhd", "b.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "a.svg\nb.svg\n"
+    merged = subprocess.run([str(ROOT / "pyV2S.py"), "-v", "--format", "svg", "a.vhd", "b.vhd"], cwd=tmp_path,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert merged.stdout.splitlines() == [
+        "input file: a.vhd", "entity name: a", "1 inputs", " Wire: d - dir: in - type: bit", "0 outputs", "0 inouts",
+        "0 linkages", "a.svg",
+        "input file: b.vhd", "entity name: b", "1 inputs", " Wire: d - dir: in - type: bit", "0 outputs", "0 inouts",
+        "0 linkages", "b.svg"]
 
 
 # A file without an entity, as a package, gives no file and no error; the files after it are drawn.
@@ -257,8 +355,100 @@ def test_file_without_an_entity(tmp_path, fmt):
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
     result = run("pyV2S.py", "--format", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stderr == "pyV2S: p.vhd: no entity, so nothing is written\n"
+    assert result.stderr == "vhdl2sch: p.vhd: no entity, so nothing is written\n"
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
+
+
+# An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
+@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+def test_entity_without_ports(tmp_path, fmt):
+    (tmp_path / "tb_fifo.vhd").write_text(
+        "entity tb_fifo is\nend tb_fifo;\narchitecture sim of tb_fifo is\nbegin\nend sim;\n")
+    (tmp_path / "tb_g.vhd").write_text("entity \\tb g\\ is\n  generic (runner_cfg : string);\nend entity;\n")
+    (tmp_path / "fifo.vhd").write_text("entity fifo is\n  port (clk : in std_logic);\nend fifo;\n")
+    result = run("pyV2S.py", "--format", fmt, "tb_fifo.vhd", "tb_g.vhd", "fifo.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "fifo.%s\n" % fmt
+    assert result.stderr == ("vhdl2sch: tb_fifo.vhd: tb_fifo has no ports, so nothing is written\n"
+                             "vhdl2sch: tb_g.vhd: \\tb g\\ has no ports, so nothing is written\n")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["fifo.%s" % fmt, "fifo.vhd", "tb_fifo.vhd", "tb_g.vhd"]
+
+
+# The types of the ports are read in the packages of the files given, and of the folders given with -L, as surf
+# declares sl and slv in StdRtlPkg. Without them, a message names the packages that are not read.
+def test_types_read_in_the_packages(tmp_path):
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "StdRtlPkg.vhd").write_text(
+        "library ieee;\nuse ieee.std_logic_1164.all;\npackage StdRtlPkg is\n  subtype sl is std_logic;\n"
+        "  subtype slv is std_logic_vector;\nend package StdRtlPkg;\n")
+    (tmp_path / "UartTx.vhd").write_text(
+        "library ieee;\nuse ieee.std_logic_1164.all;\nlibrary surf;\nuse surf.StdRtlPkg.all;\n"
+        "entity UartTx is\n  port (clk : in sl; wrData : in slv(7 downto 0); tx : out sl);\nend entity UartTx;\n")
+
+    def ports(*args):
+        result = run("pyV2S.py", "--format", "json", *args, cwd=tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        document = json.loads((tmp_path / "UartTx.json").read_text())
+        return [port["width"] for port in document["ports"]], result.stderr
+
+    assert ports("-L", "base", "UartTx.vhd") == ([1, 8, 1], "")
+    assert ports("UartTx.vhd", "base/StdRtlPkg.vhd") == (
+        [1, 8, 1], "vhdl2sch: base/StdRtlPkg.vhd: no entity, so nothing is written\n")
+    widths, messages = ports("UartTx.vhd")
+    assert widths == [None, None, None]
+    assert messages.splitlines()[0] == ("vhdl2sch: UartTx.vhd: package StdRtlPkg is not read, so the types it may "
+                                        "declare are drawn by their names: give its file, or its folder with -L")
+
+
+def test_library_that_is_not_a_folder(tmp_path):
+    (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
+    result = run("pyV2S.py", "-L", "nowhere", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 2
+    assert result.stderr.splitlines()[-1] == "vhdl2sch: error: argument -L/--library: not a folder: nowhere"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.vhd"]
+
+
+# The file of an extended identifier takes its plain name, where any character other than a letter, a digit or _
+# becomes _: no backslash for a shell to read, no "/" to make a path. The JSON keeps the name as declared.
+@pytest.mark.parametrize("entity, name", [("\\ent A\\", "ent_A"), ("\\a/b\\", "a_b"), ("\\it's\\", "it_s"),
+                                          ("\\état\\", "état"), ("\\a\\\\b\\", "a_b"), ("\\\\\\\\", "_"),
+                                          ("\\a  b\\", "a__b")])
+def test_file_of_an_extended_identifier(tmp_path, entity, name):
+    (tmp_path / "e.vhd").write_text("entity %s is\n  port (a : in bit);\nend entity;\n" % entity, encoding="utf-8")
+    for fmt in ("svg", "json"):
+        result = run("pyV2S.py", "--format", fmt, "e.vhd", cwd=tmp_path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout == "%s.%s\n" % (name, fmt)
+    assert json.loads((tmp_path / (name + ".json")).read_text(encoding="utf-8"))["entity"] == entity
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["e.vhd", name + ".svg", name + ".json"])
+
+
+# The drawing shows the plain names: the backslashes around an extended identifier only allow a space or another
+# character, and a doubled one inside stands for one.
+def test_drawing_of_extended_identifiers(tmp_path, monkeypatch):
+    from vhdl2sch import cli
+    from vhdl2sch.decorator import pdfdrawer
+    from vhdl2sch.tools import messages
+    # main names the file in the messages: the other tests must not see it.
+    monkeypatch.setattr(messages, "current_file", None)
+    drawn, compiler = [], pdfdrawer.typst.Compiler
+
+    def spy(*args, **kwargs):
+        drawn.append(json.loads(kwargs["sys_inputs"]["entity"]))
+        return compiler(*args, **kwargs)
+    monkeypatch.setattr(pdfdrawer.typst, "Compiler", spy)
+    # Two doubled backslashes in a name: plain applied twice would draw abc for a\b\c.
+    (tmp_path / "e.vhd").write_text("entity \\ent A\\\\B\\\\C\\ is\n  port (\\my port\\ : in bit; \\a\\\\b\\\\c\\ : in bit;\n"
+                                    "        q : out work.p.\\My\\\\T\\\\U\\);\nend entity;\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["vhdl2sch", "e.vhd"])
+    with pytest.raises(SystemExit) as end:
+        cli.main()
+    assert end.value.code == 0
+    assert [entity["name"] for entity in drawn] == ["ent A\\B\\C"]
+    assert [(port["name"], port["label"]) for port in drawn[0]["inputs"] + drawn[0]["outputs"]] == [
+        ("my port", None), ("a\\b\\c", None), ("q", "work.p.My\\T\\U")]
+    assert (tmp_path / "ent_A_B_C.pdf").is_file()
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.
@@ -270,7 +460,7 @@ def test_names_are_drawn_as_text(tmp_path):
     assert (tmp_path / "odd.pdf").is_file(), result.stdout + result.stderr
 
 
-# The PDF embeds the Jura shipped with pyVhdl2Sch, whatever the fonts of the system.
+# The PDF embeds the Jura shipped with vhdl2sch, whatever the fonts of the system.
 def test_pdf_embeds_jura(tmp_path):
     result = run("pyV2S.py", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr

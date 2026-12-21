@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from pyvhdl2sch import __version__
-from pyvhdl2sch.tools.options import Options
+from vhdl2sch import __version__
+from vhdl2sch.tools.options import Options
 
 
 def analyse(*args):
@@ -66,7 +66,7 @@ def test_unknown_option_is_a_usage_error(capsys, arg):
     with pytest.raises(SystemExit) as error:
         analyse(arg, "demo.vhd")
     assert error.value.code == 2
-    assert "pyV2S: error: unrecognized arguments: %s" % arg in capsys.readouterr().err
+    assert "vhdl2sch: error: unrecognized arguments: %s" % arg in capsys.readouterr().err
 
 
 def test_syntax_before_v0_4_0_gives_the_new_one(capsys):
@@ -74,14 +74,14 @@ def test_syntax_before_v0_4_0_gives_the_new_one(capsys):
         analyse("-v", "-fgred", "-bg#eef4fb", "-ftpng", "-w1000", "-fg", "-fg=red", "-ftjpg", "demo.vhd")
     assert error.value.code == 2
     err = capsys.readouterr().err
-    assert err.startswith("usage: pyV2S")
+    assert err.startswith("usage: vhdl2sch")
     assert err.splitlines()[-6:] == [
-        "pyV2S: error: -fgred is the syntax before v0.4.0, use --foreground-color=red",
-        "pyV2S: error: -bg#eef4fb is the syntax before v0.4.0, use --background-color=#eef4fb",
-        "pyV2S: error: -ftpng is the syntax before v0.4.0, use --format=png",
-        "pyV2S: error: -fg is the syntax before v0.4.0, use --foreground-color COLOR",
-        "pyV2S: error: -fg=red is the syntax before v0.4.0, use --foreground-color=red",
-        "pyV2S: error: -ftjpg is the syntax before v0.4.0, use --format FORMAT",
+        "vhdl2sch: error: -fgred is the syntax before v0.4.0, use --foreground-color=red",
+        "vhdl2sch: error: -bg#eef4fb is the syntax before v0.4.0, use --background-color=#eef4fb",
+        "vhdl2sch: error: -ftpng is the syntax before v0.4.0, use --format=png",
+        "vhdl2sch: error: -fg is the syntax before v0.4.0, use --foreground-color COLOR",
+        "vhdl2sch: error: -fg=red is the syntax before v0.4.0, use --foreground-color=red",
+        "vhdl2sch: error: -ftjpg is the syntax before v0.4.0, use --format FORMAT",
     ]
 
 
@@ -96,10 +96,10 @@ def test_help_exits_with_0(capsys, args):
         analyse(*args)
     assert error.value.code == 0
     out = capsys.readouterr().out
-    assert out.startswith("usage: pyV2S")
+    assert out.startswith("usage: vhdl2sch")
     assert "error" not in out
     assert out.splitlines()[-2:] == ["Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>",
-                                     "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>"]
+                                     "vhdl2sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>"]
 
 
 # The option is last: before a file, it would take the file as its value.
@@ -135,7 +135,7 @@ def test_version_exits_with_0(capsys, args):
     assert error.value.code == 0
     licence = (Path(__file__).parent.parent / "LICENCE").read_text().splitlines()[0]
     assert capsys.readouterr().out.splitlines() == [
-        "pyV2S (pyVhdl2Sch) %s" % __version__, licence,
+        "vhdl2sch %s" % __version__, licence,
         "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>"]
 
 

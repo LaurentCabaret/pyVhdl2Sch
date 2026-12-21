@@ -10,9 +10,10 @@ import struct
 import typst
 from colour import Color
 
-from pyvhdl2sch.tools.messages import report
-from pyvhdl2sch.tools.options import MAX_PNG_SIDE
-from pyvhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, VECTORS
+from vhdl2sch.file_manager.lexer import plain
+from vhdl2sch.tools.messages import report
+from vhdl2sch.tools.options import MAX_PNG_SIDE
+from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS, integer_bounds
 
 HERE = os.path.dirname(__file__)
 TEMPLATE = os.path.join(HERE, "schematic.typ")
@@ -35,10 +36,6 @@ def png_height(width_pt, height_pt, width_px):
     return max(1, math.floor(f32(pixels_per_pt * f32(height_pt)) + 0.5))
 
 
-# GHDL 6.1.0 does not synthesise a port of these types.
-SIMULATION = ("real", "time", "delay_length")
-
-
 def lower_case(name):
     """name in small letters, but for its extended identifiers, whose case counts, as \\My T\\ in work.\\My T\\."""
     return re.sub(r"\\(?:[^\\]|\\\\)*\\|[^\\]+", lambda part: part[0] if part[0][0] == "\\" else part[0].lower(), name)
@@ -46,39 +43,56 @@ def lower_case(name):
 
 def label(wire):
     """The label of a port: its width as Wire.width gives it. When the width is not known:
+    for an integer whose range holds a name, its type and its range, as natural 0 to DEPTH for
+    natural range 0 to DEPTH;
     "????" for a vector with another range or a range the reader does not read, and for an integer with a range
     of other bounds, and the name of the type for a vector without a range, a type of SIMULATION or any other type,
     all with a message."""
     width = wire.width()
+    # Drawn plain, as the names: \My T\ as My T, \N\-1 downto 0 as N.
     if width is not None:
-        return width
-    type_mark = lower_case(wire.type_mark)
+        return plain(width) if isinstance(width, str) else width
+    # The type is told by its name as written, in the case of the code: AxiStreamMasterType; \natural\ is not
+    # natural.
+    drawn = plain(wire.type_mark)
+    # The type the port comes to, through a package: slv is a vector.
+    declared = wire if wire.base is None else wire.base
+    type_mark = lower_case(declared.type_mark)
     if is_simulation(wire):
         report("port %s: %s is not synthesisable, so it is drawn as a dashed line labelled %s"
-              % (wire.name, wire.subtype(), type_mark))
-        return type_mark
-    if type_mark.rsplit(".", 1)[-1] in INTEGERS:
+              % (wire.name, wire.subtype(), drawn))
+        return drawn
+    # An integer, written as such, or through a package or the subtype of a generic, as g'subtype.
+    integer = wire.standard().type_mark.rsplit(".", 1)[-1]
+    if lower_case(integer) in INTEGERS:
+        # Its bits depend on a name, as in natural range 0 to DEPTH: it is labelled with its type and its range,
+        # natural 0 to DEPTH, which tells the values it takes, where 0 to DEPTH alone would read as wires.
+        bounds = integer_bounds(wire.standard().integer_range or [])
+        if bounds is not None:
+            left, direction, right = bounds
+            named = wire.standard().integer_type or integer
+            return plain("%s %s %s %s" % (named, left.text(), direction, right.text()))
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     if type_mark.rsplit(".", 1)[-1] in VECTORS:
         # The reader did not read the range, as in "std_logic_vector range 7 downto 0".
-        if wire.range_unread:
+        if declared.range_unread:
             report("port %s: the range after %s is not read, so it is drawn as ????" % (wire.name, wire.type_mark))
             return "????"
         # Its width is set where the entity is used.
-        if wire.constraint is None:
-            report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
-            return type_mark
+        if declared.constraint is None:
+            report("port %s: %s has no range, so it is labelled %s" % (wire.name, wire.subtype(), drawn))
+            return drawn
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
-    report("port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), type_mark))
-    return type_mark
+    report("port %s: the width of %s is not known, so it is labelled %s" % (wire.name, wire.subtype(), drawn))
+    return drawn
 
 
 def is_simulation(wire):
     """A port of a type of SIMULATION, or that takes the subtype of a generic of such a type, is drawn as one dashed
     line, labelled with its type."""
-    return wire.declared().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
+    return wire.standard().type_mark.lower().rsplit(".", 1)[-1] in SIMULATION
 
 
 # After "clk" or "clock", a word that says the port is not the clock itself: clkEn, axiClkRst, qpllRefClkLost.
@@ -103,8 +117,9 @@ class PdfDrawer:
     """Draws the schematic of an entity in filename, as PDF, SVG or PNG (options.format)."""
 
     def __init__(self, filename, entity, options):
+        # The names are drawn plain: \ent A\ as ent A.
         data = {
-            "name": entity.name,
+            "name": plain(entity.name),
             "fg": self.hex_color(options.color, "foreground", "black"),
             "bg": self.hex_color(options.background_color, "background", "white"),
             "inputs": [self.wire(w) for w in entity.inputs],
@@ -142,9 +157,9 @@ class PdfDrawer:
         dashed = is_simulation(wire)
         # Only a type of one wire is drawn as one wire, or the subtype of a generic of such a type: a vector of one
         # element is a bus labelled 1.
-        one_wire = wire.declared().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
+        one_wire = wire.standard().type_mark.lower().rsplit(".", 1)[-1] in ONE_WIRE
         return {
-            "name": wire.name,
+            "name": plain(wire.name),
             "label": None if one_wire else "%s" % nb_wires,
             "bus": not one_wire and not dashed,
             "dashed": dashed,

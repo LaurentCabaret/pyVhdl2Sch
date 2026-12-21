@@ -1,6 +1,6 @@
 import math
 
-from pyvhdl2sch.decorator.pdfdrawer import png_height
+from vhdl2sch.decorator.pdfdrawer import png_height
 
 
 # Typst computes the size of the PNG in 32-bit floats. The page of limit.vhd in

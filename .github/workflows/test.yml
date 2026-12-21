@@ -27,16 +27,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      # Not editable: the last step runs pyV2S as pipx installs it, from the wheel.
+      # Not editable: the last step runs vhdl2sch as pipx installs it, from the wheel.
       - run: python3 -m pip install . pytest
       - run: make test
-      # Without a file, pyV2S draws the demo of the package; then the same file, as SVG and PNG.
+      # A file of the tests, drawn as PDF, SVG and PNG.
       # Without its Jura files, Typst would draw in another font, with no error: grep checks it.
-      - name: Draw with the installed pyV2S, away from the repository
+      - name: Draw with the installed vhdl2sch, away from the repository
         run: |
           cd "$RUNNER_TEMP"
-          pyV2S
+          cp "$GITHUB_WORKSPACE/datas/test_files/demo.vhd" .
+          vhdl2sch demo.vhd
           grep -q -a +Jura-Medium InputGate.pdf
-          cp "$GITHUB_WORKSPACE/pyvhdl2sch/demo.vhd" .
-          pyV2S --format svg demo.vhd
-          pyV2S --format png demo.vhd
+          vhdl2sch --format svg demo.vhd
+          vhdl2sch --format png demo.vhd

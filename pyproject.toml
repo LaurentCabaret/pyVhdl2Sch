@@ -3,12 +3,12 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pyVhdl2Sch"
+name = "vhdl2sch"
 dynamic = ["version"]
 description = "Reads the entity of a VHDL file and draws its schematic as a PDF, SVG or PNG file"
 readme = "README.md"
 license = "BSD-2-Clause AND OFL-1.1"
-license-files = ["LICENCE", "pyvhdl2sch/fonts/OFL.txt"]
+license-files = ["LICENCE", "vhdl2sch/fonts/OFL.txt"]
 authors = [{name = "Laurent Cabaret"}]
 requires-python = ">=3.11"
 dependencies = ["typst==0.15.2", "colour"]
@@ -19,23 +19,22 @@ Source = "https://github.com/LaurentCabaret/pyVhdl2Sch"
 Issues = "https://github.com/LaurentCabaret/pyVhdl2Sch/issues"
 
 [project.scripts]
-pyV2S = "pyvhdl2sch.cli:main"
+vhdl2sch = "vhdl2sch.cli:main"
 
 [tool.setuptools]
 packages = [
-    "pyvhdl2sch",
-    "pyvhdl2sch.decorator",
-    "pyvhdl2sch.fonts",
-    "pyvhdl2sch.file_manager",
-    "pyvhdl2sch.tools",
-    "pyvhdl2sch.vhdl_objects",
+    "vhdl2sch",
+    "vhdl2sch.decorator",
+    "vhdl2sch.fonts",
+    "vhdl2sch.file_manager",
+    "vhdl2sch.tools",
+    "vhdl2sch.vhdl_objects",
 ]
 
 [tool.setuptools.dynamic]
 # pyV2S.py also runs from a clone, not installed: the version is read in the package itself.
-version = {attr = "pyvhdl2sch.__version__"}
+version = {attr = "vhdl2sch.__version__"}
 
 [tool.setuptools.package-data]
-pyvhdl2sch = ["demo.vhd"]
-"pyvhdl2sch.fonts" = ["*.ttf", "OFL.txt"]
-"pyvhdl2sch.decorator" = ["schematic.typ"]
+"vhdl2sch.fonts" = ["*.ttf", "OFL.txt"]
+"vhdl2sch.decorator" = ["schematic.typ"]

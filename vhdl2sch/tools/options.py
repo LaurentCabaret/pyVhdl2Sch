@@ -5,8 +5,8 @@ import argparse
 import os
 import sys
 
-from pyvhdl2sch import __version__
-from pyvhdl2sch.tools.messages import PROG, report
+from vhdl2sch import __version__
+from vhdl2sch.tools.messages import PROG
 
 # A PNG is at most 10000 pixels on each side: drawing one takes about
 # 8 bytes per pixel, so 800 MB at most.
@@ -15,7 +15,7 @@ MAX_PNG_SIDE = 10000
 FORMATS = ("pdf", "svg", "png", "json")
 
 # The version, its copyright and its licence, as GNU asks; the copyright is the first line of LICENCE.
-VERSION = ("pyV2S (pyVhdl2Sch) %s\n"
+VERSION = ("vhdl2sch %s\n"
            "Copyright (c) 2014-2026, Laurent Cabaret\n"
            "License BSD-2-Clause: <https://opensource.org/license/bsd-2-clause>" % __version__)
 
@@ -30,7 +30,7 @@ def old_syntax(args):
     for arg in args:
         for old, (new, metavar) in OLD_OPTIONS.items():
             if arg.startswith(old):
-                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format pyV2S cannot write, gives
+                # "-fg=red" gives "--foreground-color=red"; "-ftjpg", a format vhdl2sch cannot write, gives
                 # "--format FORMAT".
                 value = arg[len(old):].lstrip("=")
                 if old == "-ft" and value.lower() not in FORMATS:
@@ -66,20 +66,31 @@ def color(value):
     return value
 
 
+def folder(value):
+    """The folder as given; a path that is not a folder is refused."""
+    if not os.path.isdir(value):
+        raise argparse.ArgumentTypeError("not a folder: %s" % value)
+    return value
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         prog=PROG,
         description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
-                    "in a file named after the entity: myEntity.pdf by default. Without any\n"
-                    "argument, draw a demo entity.",
-        epilog="example:\n  pyV2S -v --format png -w 1000 --foreground-color red \\\n"
+                    "in a file named after the entity: myEntity.pdf by default.\n"
+                    "The types of the ports are read in the packages of the files given,\n"
+                    "and of the folders given with -L.",
+        epilog="example:\n  vhdl2sch -v --format png -w 1000 --foreground-color red \\\n"
                "        --background-color blue myVhdlfile.vhd\n\n"
                # Where to report bugs and the home page, as GNU asks.
                "Report bugs to: <https://github.com/LaurentCabaret/pyVhdl2Sch/issues>\n"
-               "pyVhdl2Sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
+               "vhdl2sch home page: <https://laurentcabaret.github.io/pyVhdl2Sch/>",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", metavar="FILE", help="VHDL file")
-    parser.add_argument("-v", "--verbose", action="store_true", help="verbose mode")
+    parser.add_argument("-L", "--library", type=folder, action="append", default=[], metavar="FOLDER",
+                        help="read the packages of the VHDL files of FOLDER and of its subfolders, for the types "
+                             "of the ports; can be given more than once")
+    parser.add_argument("-v", "--verbose", action="store_true", help="list the ports read, on stderr")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--format", type=output_format, default="pdf",
                         help="output format: pdf (default), svg, png, or json for the entity and its ports, "
@@ -103,18 +114,15 @@ class Options:
         self.format = "pdf"
         self.width = 500
         self.files = []
+        self.libraries = []
         pass
-
-    def no_args_go_demo(self, parser):
-        parser.print_usage(sys.stderr)
-        report("no VHDL file given, so the demo entity is drawn")
-        self.files.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo.vhd"))
 
     def analyse_args(self, args):
         parser = make_parser()
+        # Without any argument, the help, as an error: nothing is written.
         if len(args) == 1:
-            self.no_args_go_demo(parser)
-            return
+            parser.print_help(sys.stderr)
+            sys.exit(2)
         # Help, then version, win over the other arguments, valid or not, as GNU asks; after "--", they are files.
         options = args[1:args.index("--")] if "--" in args else args[1:]
         if "-h" in options or "--help" in options:
@@ -126,7 +134,7 @@ class Options:
         if messages:
             parser.print_usage(sys.stderr)
             parser.exit(2, "".join("%s: error: %s\n" % (parser.prog, message) for message in messages))
-        # Intermixed: options may also follow the files, as in "pyV2S a.vhd --format svg b.vhd". The arguments after
+        # Intermixed: options may also follow the files, as in "vhdl2sch a.vhd --format svg b.vhd". The arguments after
         # "--" are files: they are kept out of argparse, which reads them as options in Python 3.11, in 3.12 before
         # 3.12.8 and in 3.13.0.
         namespace = parser.parse_intermixed_args(options)
@@ -134,6 +142,7 @@ class Options:
         if not files:
             parser.error("no VHDL file given")
         self.files = files
+        self.libraries = namespace.library
         self.verbose = namespace.verbose
         self.format = namespace.format
         self.width = namespace.width
