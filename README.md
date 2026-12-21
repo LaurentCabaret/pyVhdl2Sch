@@ -56,7 +56,7 @@ end adc_model;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
 
-A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. An inout is drawn on the right, under the outputs, with a head at each end of its wire: it drives and reads.
+A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. A type drawn by its name is written as the code writes it, capitals included: `REAL`, `Natural 0 to DEPTH`. An inout is drawn on the right, under the outputs, with a head at each end of its wire: it drives and reads.
 
 Colors
 ------

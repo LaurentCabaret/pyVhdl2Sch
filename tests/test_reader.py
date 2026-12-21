@@ -282,17 +282,35 @@ def test_message_of_a_range_not_read(tmp_path, capsys):
 # A vector without a range, as in T6.vhd: its width is set where the entity is used.
 def test_vector_without_a_range(tmp_path, capsys):
     ports = read_ports(tmp_path, "a : in unsigned; q : out STD_LOGIC_VECTOR")
-    assert ports == [("a", "in", "unsigned"), ("q", "out", "std_logic_vector")]
+    assert ports == [("a", "in", "unsigned"), ("q", "out", "STD_LOGIC_VECTOR")]
     assert capsys.readouterr().err.splitlines() == [
         "vhdl2sch: port a: unsigned has no range, so it is labelled unsigned",
-        "vhdl2sch: port q: STD_LOGIC_VECTOR has no range, so it is labelled std_logic_vector"]
+        "vhdl2sch: port q: STD_LOGIC_VECTOR has no range, so it is labelled STD_LOGIC_VECTOR"]
+
+
+
+# A type of one wire is told whatever its case, as VHDL does: STD_LOGIC, Std_uLogic and BOOLEAN are drawn as one wire,
+# without a label.
+def test_type_of_one_wire_whatever_its_case(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (a : in STD_LOGIC; b : out Std_uLogic; c : in BOOLEAN);\nend e;\n")
+    entity = Vhdl_reader(str(path), Options()).entity
+    assert [(d["label"], d["bus"]) for d in map(pdfdrawer.PdfDrawer.wire, entity.ports)] == [(None, False)] * 3
+
+# A type the reader does not know, as a record of a package not given, is labelled with its name in the case of the
+# code: AxiStreamMasterType reads better than axistreammastertype.
+def test_unknown_type_keeps_the_case_of_the_code(tmp_path, capsys):
+    ports = read_ports(tmp_path, "m : in AxiStreamMasterType; s : out work.AxiPkg.AxiStreamSlaveType")
+    assert ports == [("m", "in", "AxiStreamMasterType"), ("s", "out", "work.AxiPkg.AxiStreamSlaveType")]
+    assert capsys.readouterr().err.splitlines()[0] == (
+        "vhdl2sch: port m: the width of AxiStreamMasterType is not known, so it is labelled AxiStreamMasterType")
 
 
 # The same, with a default value or "bus" after the type, and with its package.
 @pytest.mark.parametrize("subtype, label", [
     ('std_logic_vector := "0000"', "std_logic_vector"),
     ("std_logic_vector bus", "std_logic_vector"),
-    ("IEEE.NUMERIC_STD.UNSIGNED", "ieee.numeric_std.unsigned"),
+    ("IEEE.NUMERIC_STD.UNSIGNED", "IEEE.NUMERIC_STD.UNSIGNED"),
 ])
 def test_vector_without_a_range_followed(tmp_path, subtype, label):
     assert read_ports(tmp_path, "a : in %s; q : out std_logic" % subtype) == [("a", "in", label), ("q", "out", 1)]
@@ -308,10 +326,10 @@ def test_range_not_read(tmp_path, subtype):
 # GHDL does not synthesise a port of these types: each is labelled with its type, with one line.
 def test_types_for_simulation(tmp_path, capsys):
     ports = read_ports(tmp_path, "t : in time; r : in REAL; d : out std.standard.delay_length")
-    assert ports == [("t", "in", "time"), ("r", "in", "real"), ("d", "out", "std.standard.delay_length")]
+    assert ports == [("t", "in", "time"), ("r", "in", "REAL"), ("d", "out", "std.standard.delay_length")]
     assert capsys.readouterr().err.splitlines() == [
         "vhdl2sch: port t: time is not synthesisable, so it is drawn as a dashed line labelled time",
-        "vhdl2sch: port r: REAL is not synthesisable, so it is drawn as a dashed line labelled real",
+        "vhdl2sch: port r: REAL is not synthesisable, so it is drawn as a dashed line labelled REAL",
         "vhdl2sch: port d: std.standard.delay_length is not synthesisable, so it is drawn as a dashed line labelled "
         "std.standard.delay_length"]
 
@@ -429,8 +447,8 @@ def test_plain(text, expected):
     assert plain(text) == expected
 
 
-# The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name is in
-# small letters. The label is plain, as the names: without the backslashes around an extended identifier, and a
+# The case of an extended identifier counts: \My T\ and \my t\ are two types. The rest of the name keeps the
+# case of the code too. The label is plain, as the names: without the backslashes around an extended identifier, and a
 # doubled one inside stands for one, once: \A\\B\\C\ is A\B\C, not ABC. The type is told by its name as written:
 # \natural\ and \unsigned\ are not natural and unsigned.
 def test_label_of_an_extended_identifier(tmp_path, capsys):
@@ -438,7 +456,7 @@ def test_label_of_an_extended_identifier(tmp_path, capsys):
                                  "d : in std_logic_vector(\\N\\\\M\\\\K\\-1 downto 0); "
                                  "n : in work.p.\\natural\\; u : in work.p.\\unsigned\\(3 downto 0); "
                                  "w : in work.\\p q\\.unsigned; t : in work.\\p q\\.time")
-    assert ports == [("a", "in", "My T"), ("b", "in", "work.p.My T"), ("c", "in", "A\\B\\C"), ("d", "in", "N\\M\\K"),
+    assert ports == [("a", "in", "My T"), ("b", "in", "WORK.P.My T"), ("c", "in", "A\\B\\C"), ("d", "in", "N\\M\\K"),
                      ("n", "in", "work.p.natural"), ("u", "in", "work.p.unsigned"), ("w", "in", "work.p q.unsigned"),
                      ("t", "in", "work.p q.time")]
     assert capsys.readouterr().err.splitlines()[0] == (
@@ -861,19 +879,19 @@ def test_a_type_of_integer_range_is_labelled_with_its_name(tmp_path):
         "lvl 0 to N", "lvl 0 to N/2", "lvl 0 to N-1", "natural 0 to N", "lvl 0 to N"]
 
 
-# The name of a type of integer range is written in small letters and without its library, as the other labels:
-# WORK.P.Lvl, for type LvL is range 0 to N, gives lvl 0 to N.
-def test_the_name_of_a_type_of_integer_range_in_small_letters_without_its_library(tmp_path):
+# The name of a type of integer range is written as on the port, in the case of the code, without its library:
+# WORK.P.Lvl, for type LvL is range 0 to N, gives Lvl 0 to N.
+def test_the_name_of_a_type_of_integer_range_in_the_case_of_the_code_without_its_library(tmp_path):
     text = ("package p is\n  constant N : natural := 8;\n  type LvL is range 0 to N;\nend;\n"
             "use work.p.all;\nentity e is\n  port (a : in WORK.P.Lvl; b : in LVL range 0 to N-1);\nend e;\n")
-    assert [label for label, _ in labels_and_dashes(tmp_path, text)] == ["lvl 0 to N", "lvl 0 to N-1"]
+    assert [label for label, _ in labels_and_dashes(tmp_path, text)] == ["Lvl 0 to N", "LVL 0 to N-1"]
 
 
-# The type before the range is written in small letters and without its library, as the other labels: Natural and
-# std.standard.INTEGER give natural and integer.
-def test_the_type_before_the_range_in_small_letters_without_its_library(tmp_path):
+# The type before the range is written in the case of the code, without its library: Natural and
+# std.standard.INTEGER give Natural and INTEGER.
+def test_the_type_before_the_range_in_the_case_of_the_code_without_its_library(tmp_path):
     ports = read_ports(tmp_path, "f : in Natural range 0 to N; g : in std.standard.INTEGER range -N to N")
-    assert ports == [("f", "in", "natural 0 to N"), ("g", "in", "integer -N to N")]
+    assert ports == [("f", "in", "Natural 0 to N"), ("g", "in", "INTEGER -N to N")]
 
 
 # A declaration that is not valid VHDL is not followed, and does not stop the reader.

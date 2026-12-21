@@ -52,8 +52,9 @@ def label(wire):
     # Drawn plain, as the names: \My T\ as My T, \N\-1 downto 0 as N.
     if width is not None:
         return plain(width) if isinstance(width, str) else width
-    # The type is told by its name as written: \natural\ is not natural.
-    drawn = plain(lower_case(wire.type_mark))
+    # The type is told by its name as written, in the case of the code: AxiStreamMasterType; \natural\ is not
+    # natural.
+    drawn = plain(wire.type_mark)
     # The type the port comes to, through a package: slv is a vector.
     declared = wire if wire.base is None else wire.base
     type_mark = lower_case(declared.type_mark)
@@ -62,16 +63,15 @@ def label(wire):
               % (wire.name, wire.subtype(), drawn))
         return drawn
     # An integer, written as such, or through a package or the subtype of a generic, as g'subtype.
-    integer = lower_case(wire.standard().type_mark).rsplit(".", 1)[-1]
-    if integer in INTEGERS:
+    integer = wire.standard().type_mark.rsplit(".", 1)[-1]
+    if lower_case(integer) in INTEGERS:
         # Its bits depend on a name, as in natural range 0 to DEPTH: it is labelled with its type and its range,
         # natural 0 to DEPTH, which tells the values it takes, where 0 to DEPTH alone would read as wires.
         bounds = integer_bounds(wire.standard().integer_range or [])
         if bounds is not None:
             left, direction, right = bounds
-            named = wire.standard().integer_type
-            return plain("%s %s %s %s" % (lower_case(named) if named else integer, left.text(), direction,
-                                         right.text()))
+            named = wire.standard().integer_type or integer
+            return plain("%s %s %s %s" % (named, left.text(), direction, right.text()))
         report("port %s: the width of %s is not computed, so it is drawn as ????" % (wire.name, wire.subtype()))
         return "????"
     if type_mark.rsplit(".", 1)[-1] in VECTORS:
