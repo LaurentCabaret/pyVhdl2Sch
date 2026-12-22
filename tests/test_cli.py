@@ -496,9 +496,75 @@ def test_drawing_of_extended_identifiers(tmp_path, monkeypatch):
         cli.main()
     assert end.value.code == 0
     assert [entity["name"] for entity in drawn] == ["ent A\\B\\C"]
-    assert [(port["name"], port["label"]) for port in drawn[0]["inputs"] + drawn[0]["outputs"]] == [
+    (group,) = drawn[0]["groups"]
+    assert [(port["name"], port["label"]) for port in group["inputs"] + group["outputs"]] == [
         ("my port", None), ("a\\b\\c", None), ("q", "work.p.My\\T\\U")]
     assert (tmp_path / "ent_A_B_C.pdf").is_file()
+
+
+GROUPS = """entity e is
+  port (
+    -- Control
+    clk : in bit;
+    rst : in bit;
+    -- Write
+    wr   : in bit;
+    full : out bit;
+    -- Read
+    rd    : in bit;
+    empty : out bit;
+    dout  : out bit
+  );
+end;
+"""
+
+
+# The groups are drawn one under the other, with a space of 10 points between them. In a group, the first output is on
+# the row of the first input. The text of the comments is not drawn.
+def test_groups_are_drawn_one_under_the_other(tmp_path):
+    (tmp_path / "e.vhd").write_text(GROUPS)
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+    svg = (tmp_path / "e.svg").read_text()
+    wires = [(float(y), float(length) < 0) for y, length in
+             re.findall(r'translate\([\d.]+ ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    top = min(wires)[0]
+    # The rows, from the top: clk and rst; wr and full; rd and empty, dout.
+    assert [y - top for y, left in wires if left] == [0, 18, 46, 74]
+    assert [y - top for y, left in wires if not left] == [46, 74, 92]
+    # One text for the name of the entity, and one for each port.
+    assert svg.count('<g transform="matrix(1 0 0 -1 ') == 8
+
+
+# With --no-groups, or when the comments part nothing on either side, the drawing is the one without the comments.
+@pytest.mark.parametrize("options, text", [
+    (["--no-groups"], GROUPS),
+    ([], "entity e is\n  port (\n    -- Inputs\n    clk, rst, wr, rd : in bit;\n    -- Outputs\n"
+         "    full, empty, dout : out bit\n  );\nend;\n"),
+], ids=["--no-groups", "inputs and outputs"])
+def test_ports_drawn_without_groups(tmp_path, options, text):
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "e.vhd").write_text(text)
+    (tmp_path / "plain" / "e.vhd").write_text(re.sub(" *--.*\n", "", text))
+    for folder, arguments in (tmp_path, options), (tmp_path / "plain", []):
+        result = run("pyV2S.py", "--format", "svg", *arguments, "e.vhd", cwd=folder)
+        assert (result.returncode, result.stderr) == (0, "")
+    assert (tmp_path / "e.svg").read_bytes() == (tmp_path / "plain" / "e.svg").read_bytes()
+
+
+def size(svg):
+    """Width and height of an SVG, in points."""
+    return tuple(map(float, re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg.read_text()).groups()))
+
+
+# The space between the groups is in the height that is checked before drawing.
+def test_height_of_a_png_with_groups(tmp_path):
+    (tmp_path / "e.vhd").write_text(GROUPS)
+    for options in [], ["--no-groups"]:
+        assert run("pyV2S.py", "--format", "svg", *options, "e.vhd", cwd=tmp_path).returncode == 0
+        width, height = size(tmp_path / "e.svg")
+        assert run("pyV2S.py", "--format", "png", "-w", "1000", *options, "e.vhd", cwd=tmp_path).returncode == 0
+        assert abs(png_size(tmp_path / "e.png")[1] - 1000 * height / width) < 1
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.

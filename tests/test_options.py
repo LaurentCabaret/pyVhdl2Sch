@@ -16,6 +16,7 @@ def test_file_only_keeps_defaults():
     options = analyse("demo.vhd")
     assert options.files == ["demo.vhd"]
     assert (options.verbose, options.format, options.width, options.color) == (False, "pdf", 500, "black")
+    assert options.groups
 
 
 def test_usage_example():
@@ -31,6 +32,10 @@ def test_long_options_take_their_value_after_equals():
                       "--background-color=#123456", "demo.vhd")
     assert (options.verbose, options.format, options.width) == (True, "svg", 800)
     assert (options.color, options.background_color) == ("#caf", "#123456")
+
+
+def test_no_groups():
+    assert not analyse("--no-groups", "demo.vhd").groups
 
 
 def test_short_options_can_be_grouped():

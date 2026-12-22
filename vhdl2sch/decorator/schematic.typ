@@ -1,6 +1,6 @@
 // The schematic of one entity, drawn by Typst.
 // pdfdrawer.py passes the entity as JSON in sys.inputs.entity:
-//   name, fg, bg (hex colors), and inputs, inouts, outputs: lists of
+//   name, fg, bg (hex colors), and groups, drawn one under the other: a list of {inputs, inouts, outputs}, lists of
 //   {name, label, bus, dashed, clk}, where label is the bus width or the type as text, or none for one wire;
 //   bus says to draw the bus slash, and dashed to draw the wire dashed.
 // Lengths are in points.
@@ -13,6 +13,8 @@
 // the wire under it, even a label set higher because it goes under its baseline (_, parentheses).
 #let rank-separation = 18pt
 #let rank-top-margin = 20pt
+// Between two groups, on top of the space between two rows.
+#let group-separation = 10pt
 #let default-line-length = 35pt
 #let margin = 7pt
 #let symbol-size = 6pt
@@ -35,8 +37,7 @@
 
 #let wire-stroke = (paint: fg, thickness: 1pt)
 
-#let wire(w, rank, x, side, line-length) = {
-  let y = rank-top-margin + rank * rank-separation
+#let wire(w, y, x, side, line-length) = {
   let toward = if side == left { -1 } else { 1 }
   let stroke = if w.dashed { wire-stroke + (dash: "dashed") } else { wire-stroke }
   place(line(start: (x, y), end: (x + toward * line-length, y), stroke: stroke))
@@ -76,20 +77,28 @@
 #context {
   let advance(body) = measure(body).width
   // An inout drives the outside, as an output: it is drawn on the right, under the outputs.
-  let left-wires = e.inputs.map(w => w + (dir: "in"))
-  let right-wires = e.outputs.map(w => w + (dir: "out")) + e.inouts.map(w => w + (dir: "inout"))
+  let groups = e.groups.map(g => (
+    left: g.inputs.map(w => w + (dir: "in")),
+    right: g.outputs.map(w => w + (dir: "out")) + g.inouts.map(w => w + (dir: "inout")),
+  ))
   let widest(wires) = calc.max(-1pt, ..wires.map(w => advance(text(w.name))))
 
   // The title, in bold: Jura has no italic.
   let title = text(weight: "bold", e.name)
-  // The box: wide enough for the longest names on both sides, or for the title.
-  let width = calc.max(widest(left-wires) + widest(right-wires) + 20pt, advance(title) + 20pt)
-  let rows = calc.max(left-wires.len(), right-wires.len())
-  let height = rows * rank-separation + rank-top-margin
+  // The box: wide enough for the longest names on both sides of each group, or for the title.
+  let width = calc.max(advance(title) + 20pt, ..groups.map(g => widest(g.left) + widest(g.right) + 20pt))
+  // The groups go down from the top. In each one, the first input and the first output are on the same row.
+  let height = rank-top-margin
+  let tops = ()
+  for g in groups {
+    if tops.len() > 0 { height += group-separation }
+    tops.push(height + rank-separation)
+    height += calc.max(g.left.len(), g.right.len()) * rank-separation
+  }
 
   // The wires are long enough for their bus width. The labels are drawn in 8 points,
   // but measured in 10, which leaves room around them.
-  let labels = (left-wires + right-wires).filter(w => w.label != none)
+  let labels = groups.map(g => g.left + g.right).flatten().filter(w => w.label != none)
   let line-length = calc.max(default-line-length, ..labels.map(w => advance(text(size: 10pt, w.label))))
 
   let x = margin + line-length
@@ -104,7 +113,9 @@
     // The baseline of the title is one ink height below the top of the box.
     let ink-height = measure(ink).height
     at-baseline(x + width / 2 - advance(title) / 2, y + ink-height, title)
-    for (i, w) in left-wires.enumerate() { wire(w, i + 1, x - radius, left, line-length) }
-    for (i, w) in right-wires.enumerate() { wire(w, i + 1, x + width + radius, right, line-length) }
+    for (g, top) in groups.zip(tops) {
+      for (i, w) in g.left.enumerate() { wire(w, top + i * rank-separation, x - radius, left, line-length) }
+      for (i, w) in g.right.enumerate() { wire(w, top + i * rank-separation, x + width + radius, right, line-length) }
+    }
   })
 }

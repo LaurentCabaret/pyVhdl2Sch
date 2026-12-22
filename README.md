@@ -58,6 +58,40 @@ end adc_model;
 
 A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. A type drawn by its name is written as the code writes it, capitals included: `REAL`, `Natural 0 to DEPTH`. An inout is drawn on the right, under the outputs, with a head at each end of its wire: it drives and reads.
 
+Groups of ports
+---------------
+```vhdl
+entity fifo_groups is
+  generic (
+    WIDTH : positive := 8
+  );
+  port (
+    -- Control
+    clk   : in  std_logic;
+    rst   : in  std_logic;
+    -- Write interface
+    wr_en : in  std_logic;
+    din   : in  std_logic_vector(WIDTH-1 downto 0);
+    full  : out std_logic;
+    -- Read interface
+    rd_en : in  std_logic;
+    dout  : out std_logic_vector(WIDTH-1 downto 0);
+    empty : out std_logic
+  );
+end fifo_groups;
+```
+
+`vhdl2sch fifo_groups.vhd` draws three groups of ports, one under the other, with a space between them. The inputs of a group face its outputs. Two rules make the groups:
+
+  1. A comment `--` alone on its line begins a group, which goes on to the next one. Its text does not matter, and it is not drawn: a line of dashes or a port commented out begins a group too. A comment after some code, on the same line, begins none, and neither does an empty line.
+  2. When the comments only part the inputs from the outputs, as `-- inputs` and `-- outputs`, the ports are drawn without groups: the two sides of the box tell it already.
+
+To draw the ports without groups, whatever the comments, use `--no-groups`:
+
+    vhdl2sch --no-groups fifo_groups.vhd
+
+All the inputs are then together on the left, and all the outputs on the right, for every entity of the command. To remove one group only, move its comment to the end of the line of a port.
+
 Colors
 ------
     vhdl2sch --format svg --foreground-color '#1f4e79' --background-color '#eef4fb' fifo.vhd
@@ -163,6 +197,7 @@ Options
     * `png`
     * `svg`
     * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
+  * `--no-groups` : draw all the ports together, without the groups that the comments between them make (see [Groups of ports](#groups-of-ports))
   * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
   * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.

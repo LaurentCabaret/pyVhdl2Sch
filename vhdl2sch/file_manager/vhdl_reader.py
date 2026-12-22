@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+import re
 import sys
 from vhdl2sch.file_manager.lexer import clean, hide, key, read_text, show, uses_of
 from vhdl2sch.file_manager.library import Library
@@ -10,6 +11,9 @@ from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS, 
 from vhdl2sch.tools import messages
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import Options
+
+# What hide_literals leaves of a comment alone on its line.
+MARK = "\1"
 
 # The types whose width the drawing knows, or that it draws dashed.
 STANDARD = ONE_WIRE + INTEGERS + VECTORS + SIMULATION
@@ -70,7 +74,7 @@ class Vhdl_reader:
 
     def parse_vhdl_file(self):
         """The entities declared in the file, each one with the text to read its generics and its ports in: a list of
-        [entity, lib_part, header_part, entity_part]."""
+        [entity, lib_part, header_part, entity_part]. entity_part keeps the marks of the comments."""
         declarations = []
         state, lib_part = "start_parsing", ""
         vhdl_part = ""
@@ -81,7 +85,8 @@ class Vhdl_reader:
             vhdl_part = vhdl_part + raw_line
 
         # split the line at each ;
-        for raw_line in vhdl_part.split(";"):
+        for marked_line in vhdl_part.split(";"):
+            raw_line = marked_line.replace(MARK, " ")
             # split the line at each space
             real_words = raw_line.split()
             # the same but  with lowercase
@@ -113,10 +118,9 @@ class Vhdl_reader:
                     # Generic)
 
                     if "port" in clean_words:
-                        locate_port = clean_words.index("port")
-                        for i in range(locate_port, len(clean_words)):
-                            entity_part += real_words[i] + " "
-                        entity_part += "\n"
+                        marked_words = marked_line.split()
+                        locate_port = [word.lower() for word in marked_words].index("port")
+                        entity_part = " ".join(marked_words[locate_port:]) + " \n"
                     declarations.append([entity, lib_part, header_part, entity_part])
                     lib_part = ""
                 else:
@@ -125,7 +129,7 @@ class Vhdl_reader:
                 state = "start_parsing"
             else:
                 declarations[-1][2] += raw_line + " ; "
-                declarations[-1][3] += raw_line + "\n"
+                declarations[-1][3] += marked_line + "\n"
         return declarations
 
     def parse_generics(self):
@@ -187,7 +191,10 @@ class Vhdl_reader:
                     depth = 1
 
             if state == "parse_port":
-                clean_words = self.clean_line(raw_line).split()
+                # A comment alone on its line, before a port, begins a group.
+                if MARK in raw_line.partition(":")[0]:
+                    self.entity.begin_group()
+                clean_words = self.clean_line(raw_line.replace(MARK, " ")).split()
                 # The clause ends at the ")" of "port (": a constant or an assertion after it is no port. This
                 # ")" can also come alone, after the ";" that VHDL-2019 allows after the last port.
                 for i, word in enumerate(clean_words):
@@ -450,8 +457,10 @@ class Vhdl_reader:
     def hide_literals(self, text):
         """
         text without its comments, and with its strings, characters and extended identifiers hidden in
-        self.literals: each one is replaced by its number in the list, between two NUL characters.
+        self.literals: each one is replaced by its number in the list, between two NUL characters. A comment alone on
+        its line leaves a MARK.
         """
+        text = re.sub(r"^[ \t]*(?=--)", " %s " % MARK, text.replace(MARK, " "), flags=re.MULTILINE)
         hidden, self.literals = hide(text)
         return hidden
 

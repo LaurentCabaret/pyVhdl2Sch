@@ -113,6 +113,14 @@ def is_clock(wire):
     return False
 
 
+def drawn_groups(entity, options):
+    """The groups of ports to draw one under the other. All the ports are in one group when no side of the box has ports
+    of two groups, as with the comments "inputs" and "outputs"."""
+    lefts = sum(any(wire.dir == "in" for wire in wires) for wires in entity.groups)
+    rights = sum(any(wire.dir != "in" for wire in wires) for wires in entity.groups)
+    return entity.groups if options.groups and max(lefts, rights) > 1 else [entity.ports]
+
+
 class PdfDrawer:
     """Draws the schematic of an entity, as PdfDrawer.data gives it, in filename, as PDF, SVG or PNG
     (options.format)."""
@@ -143,10 +151,19 @@ class PdfDrawer:
             "name": plain(entity.name),
             "fg": cls.hex_color(options.color, "foreground", "black"),
             "bg": cls.hex_color(options.background_color, "background", "white"),
-            "inputs": [cls.wire(w) for w in entity.inputs],
+            "groups": [cls.group(wires) for wires in drawn_groups(entity, options)],
+        }
+
+    @classmethod
+    def group(cls, wires):
+        """The ports of a group, by side."""
+        def drawn(*modes):
+            return [cls.wire(wire) for mode in modes for wire in wires if wire.dir == mode]
+        return {
+            "inputs": drawn("in"),
             # A linkage port has no direction: it is drawn as an inout.
-            "inouts": [cls.wire(w) for w in entity.inouts + entity.linkages],
-            "outputs": [cls.wire(w) for w in entity.outputs],
+            "inouts": drawn("inout", "linkage"),
+            "outputs": [cls.wire(wire) for wire in wires if wire.dir in ("out", "buffer")],
         }
 
     @staticmethod

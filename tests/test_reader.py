@@ -1015,3 +1015,66 @@ def test_package_instantiated_first_in_a_package(tmp_path):
             "package p is package gi is new work.g generic map (W => 8);\n  subtype sl is bit;\nend;\n"
             "use work.p.all;\nentity e is\n  port (a : in sl);\nend e;\n")
     assert labels_and_dashes(tmp_path, text) == [(1, False)]
+
+
+def read_entity(tmp_path, ports):
+    """The entity whose port clause holds ports."""
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  -- Before the ports\n  port (\n%s\n  );\n  -- After the ports\nend e;\n" % ports)
+    return Vhdl_reader(str(path), Options()).entity
+
+
+def names(groups):
+    """The names of the ports of each group, as "a b"."""
+    return [" ".join(wire.name for wire in wires) for wires in groups]
+
+
+# A comment "--" alone on its line begins a group, whatever its text. Nothing else does.
+@pytest.mark.parametrize("ports, groups", [
+    ("a : in bit; -- first\nb : in bit", ["a b"]),
+    ("-- A\na, b : in bit;\n-- C\nc : in bit", ["a b", "c"]),
+    ("a : in bit;\n-- B\nb : in bit", ["a", "b"]),
+    ("a : in bit;\n------------\n-- B\n-- more\n\n-- more\n------------\nb : in bit", ["a", "b"]),
+    ("a : in bit;\n\t-- b : out bit;\nc : in bit;\n--\nd : in bit", ["a", "c", "d"]),
+    ("-- A\na : in bit;\n\nb : in bit;\n  \n-- C\n\nc : in bit", ["a b", "c"]),
+    # A comment after the last port, or in the type of a port, is before no port.
+    ("a : in bit;\nb : in bit_vector(\n-- eight\n7 downto 0\n);\nc : in bit\n-- end", ["a b c"]),
+    ("a : in bit;\n/* B */\nb : in bit", ["a b"]),
+    # The character that marks the comments, in the file itself.
+    ("a : in bit_vector(7 downto 0);\n\x01g\x01 : in bit;\n-- B\n\x01b : in bit", ["a g", "b"]),
+])
+def test_groups_of_ports(tmp_path, ports, groups):
+    assert names(read_entity(tmp_path, ports).groups) == groups
+
+
+# Two entities of a file do not share their groups.
+def test_groups_of_each_entity(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (\n    -- A\n    a : in bit);\nend;\n"
+                    "entity f is\n  port (\n    b : in bit;\n    c : in bit;\n    -- D\n    d : in bit);\nend;\n")
+    assert [names(entity.groups) for entity in Vhdl_reader(str(path), Options()).entities] == [["a"], ["b c", "d"]]
+
+
+# The comments outside the ports change nothing: before "end" in a test bench, before a use clause, in the generics.
+def test_comments_outside_the_ports(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("package p is\n  subtype sl is bit;\nend;\n-- Types\nuse\n-- of p\nwork.p.all;\n-- Entity\nentity\n-- e\n"
+                    "e is\n  -- Widths\n  generic (\n    -- G\n    g : bit_vector(\n    -- eight\n    7 downto 0));\n"
+                    "  -- Ports\n  port (\n    a : in sl;\n    b : in g'subtype);\nend;\n"
+                    "entity tb is\n  -- No port\nend;\narchitecture a of tb is\n  component c is\n    port (d : in bit);\n"
+                    "  end component;\nbegin\nend;\n")
+    e, tb = Vhdl_reader(str(path), Options()).entities
+    assert [(wire.name, pdfdrawer.label(wire)) for wire in e.ports] == [("a", 1), ("b", 8)]
+    assert names(e.groups) == ["a b"]
+    assert tb.ports == []
+
+
+# The groups are drawn when they tell more than the sides of the box: when one side has ports of two groups.
+@pytest.mark.parametrize("ports, groups", [
+    ("-- A\na, b : in bit;\n-- C\nc : in bit", ["a b", "c"]),
+    ("-- A\na : in bit;\nb : out bit;\n-- C\nc : inout bit", ["a b", "c"]),
+    ("-- Inputs\na, b : in bit;\n-- Outputs\nc, d : out bit", ["a b c d"]),
+    ("-- Ports\na, b : in bit;\nc : out bit", ["a b c"]),
+])
+def test_groups_drawn(tmp_path, ports, groups):
+    assert names(pdfdrawer.drawn_groups(read_entity(tmp_path, ports), Options())) == groups
