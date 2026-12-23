@@ -608,12 +608,24 @@ def test_encoding(tmp_path, text, name, encoding):
     assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
 
 
-# A byte order mark at the start of a UTF-8 file is not part of the text: the entity is read.
-def test_byte_order_mark(tmp_path):
-    path = tmp_path / "e.vhd"
-    path.write_bytes(b"\xef\xbb\xbfentity e is\n  port (a : in std_logic);\nend;\n")
-    reader = Vhdl_reader(str(path), Options())
-    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == ("e", ["a"], "utf-8")
+# A byte order mark at the start of a file, in UTF-8 or in UTF-16, is not part of the text: the entity is read, and so
+# are the packages. A file in UTF-16 without it is read too.
+@pytest.mark.parametrize("mark, encoding, name", [
+    (b"\xef\xbb\xbf", "utf-8", "utf-8"),
+    (b"\xff\xfe", "utf-16-le", "utf-16"),
+    (b"\xfe\xff", "utf-16-be", "utf-16"),
+    (b"", "utf-16-le", "latin-1"),
+    (b"", "utf-16-be", "latin-1"),
+], ids=["utf-8", "utf-16-le", "utf-16-be", "utf-16-le without mark", "utf-16-be without mark"])
+def test_byte_order_mark(tmp_path, mark, encoding, name):
+    package, path = tmp_path / "p.vhd", tmp_path / "e.vhd"
+    package.write_bytes(mark + "package p is\r\n  subtype byte is bit_vector(7 downto 0);\r\nend;\r\n".encode(encoding))
+    path.write_bytes(mark + "entity entité is -- 8\r\n  port (a : in work.p.byte);\r\nend;\r\n".encode(encoding))
+    library = Library()
+    library.read_file(str(package))
+    reader = Vhdl_reader(str(path), Options(), library)
+    assert (reader.entity.name, reader.encoding) == ("entité", name)
+    assert [(wire.name, pdfdrawer.label(wire)) for wire in reader.entity.ports] == [("a", 8)]
 
 
 # VHDL-2008 can write a resolution between parentheses before the type, as in T11.vhd. t_arr is an array of

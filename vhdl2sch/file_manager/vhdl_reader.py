@@ -485,8 +485,7 @@ class Vhdl_reader:
 
     def read_file(self):
         """
-        The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
-        self.encoding, the one that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text.
+        The text of the file, as read_text of lexer.py gives it. Sets self.encoding, the one that decoded it.
         """
         text, self.encoding = read_text(self.long_file_name)
         return text

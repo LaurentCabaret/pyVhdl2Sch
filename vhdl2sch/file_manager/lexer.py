@@ -1,4 +1,5 @@
 """The words of a VHDL text: its comments, strings, characters and extended identifiers, and its names."""
+import codecs
 import re
 
 # The reserved words of the operators, of a range and of a conditional expression: a ' right after one of them
@@ -22,14 +23,20 @@ def plain(text):
 
 
 def read_text(path):
-    """The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard, and the encoding
-    that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text."""
+    """The text of the file, in UTF-16 when it starts with its byte order mark, in UTF-8 or else in ISO 8859-1, the
+    character set of the VHDL standard, and the encoding that decoded it. The byte order mark is not part of the
+    text."""
+    with open(path, "rb") as file:
+        encoding = "utf-16" if file.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8"
     try:
-        with open(path, encoding="utf-8") as file:
-            return file.read().removeprefix("\ufeff"), "utf-8"
+        with open(path, encoding=encoding) as file:
+            text = file.read().removeprefix("\ufeff")
     except UnicodeDecodeError:
-        with open(path, encoding="latin-1") as file:
-            return file.read(), "latin-1"
+        encoding = "latin-1"
+        with open(path, encoding=encoding) as file:
+            text = file.read()
+    # hide marks the text with NUL characters. A file in UTF-16 without a byte order mark has one beside each letter.
+    return text.replace("\0", ""), encoding
 
 
 def hide(text):
