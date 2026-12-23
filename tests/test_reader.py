@@ -65,6 +65,20 @@ def test_every_entity_is_read(tmp_path, capsys):
     assert capsys.readouterr().err == ""
 
 
+# What the drawing does not say: an unknown width, the mode of a linkage or a buffer port, the constraint of the
+# elements, the order of the file.
+def test_ports_as_declared(tmp_path):
+    ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
+             "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
+             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH; t : in t_arr(0 to 3)(7 downto 0)")
+    entity = read_entity(tmp_path, ports)
+    assert [(wire.name, wire.dir, wire.subtype(), wire.width()) for wire in entity.ports] == [
+        ("clk", "in", "std_logic", 1), ("d", "in", "std_logic_vector(N-1 downto 0)", "N"), ("r", "out", "t_rec", None),
+        ("b", "inout", "bit_vector(0 to 7)", 8), ("vref", "linkage", "std_logic", 1), ("c", "buffer", "natural", 31),
+        ("n", "out", "natural range 0 to 255", 8), ("m", "out", "integer range 0 to DEPTH", None),
+        ("t", "in", "t_arr(0 to 3)(7 downto 0)", None)]
+
+
 # The use clauses before an entity are its own: those of the first entity are not those of the second, nor those of an
 # architecture between them.
 def test_each_entity_has_its_use_clauses(tmp_path, capsys):

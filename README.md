@@ -102,39 +102,6 @@ Colors
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo-colors.svg" width="350" alt="The schematic of the entity fifo, dark blue on light blue">
 
-JSON
-----
-`vhdl2sch --format json fifo.vhd` writes the entity and its ports in `fifo.json`, without the drawing. Two of its nine ports:
-
-```
-{
-  "format": "vhdl2sch-entity",
-  "version": "0.0",
-  "entity": "fifo",
-  "ports": [
-    ...
-    {
-      "name": "din",
-      "mode": "in",
-      "type": "std_logic_vector",
-      "constraint": "WIDTH-1 downto 0",
-      "element_constraints": [],
-      "width": "WIDTH"
-    },
-    ...
-    {
-      "name": "level",
-      "mode": "out",
-      "type": "natural",
-      "constraint": "range 0 to 255",
-      "element_constraints": [],
-      "width": 8
-    },
-    ...
-  ]
-}
-```
-
 LaTeX
 -----
 The page of the PDF is the size of the drawing, so it goes in a LaTeX document as it is:
@@ -200,7 +167,6 @@ Options
     * `pdf` (default)
     * `png`
     * `svg`
-    * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
   * `--no-groups` : draw the ports without groups (see [Groups of ports](#groups-of-ports))
   * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
   * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)

@@ -7,7 +7,6 @@ import sys
 from vhdl2sch.file_manager.library import Library
 from vhdl2sch.file_manager.lexer import plain
 from vhdl2sch.file_manager.vhdl_reader import Vhdl_reader
-from vhdl2sch.decorator.jsonwriter import document, write_json
 from vhdl2sch.decorator.pdfdrawer import PdfDrawer
 from vhdl2sch.tools import messages
 from vhdl2sch.tools.messages import report
@@ -79,8 +78,7 @@ def main():
             if len(reader.entities) > 1:
                 messages.current_entity = entity.name
             options.filename = output_name(entity.name, options.format)
-            as_json = options.format.lower() == "json"
-            data = document(entity) if as_json else PdfDrawer.data(entity, options)
+            data = PdfDrawer.data(entity, options)
             # An entity can be declared in several files, as one for each family of FPGA. The first one is kept: the
             # same schematic is not written again, and another one does not replace it.
             first, first_data = written.get(file_id(options.filename), (None, None))
@@ -91,10 +89,7 @@ def main():
                     status = 1
                 continue
             try:
-                if as_json:
-                    write_json(options.filename, data)
-                else:
-                    PdfDrawer(options.filename, data, options)
+                PdfDrawer(options.filename, data, options)
             except ValueError as error:
                 report(error)
                 status = 1

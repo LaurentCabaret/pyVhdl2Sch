@@ -210,16 +210,15 @@ def test_files_after_an_unreadable_one_are_processed(tmp_path):
 
 
 # An output that cannot be written, here because a folder has its name, is reported; the next file is processed.
-@pytest.mark.parametrize("fmt", ["svg", "json"])
-def test_output_that_cannot_be_written(tmp_path, fmt):
-    (tmp_path / ("InputGate." + fmt)).mkdir()
+def test_output_that_cannot_be_written(tmp_path):
+    (tmp_path / "InputGate.svg").mkdir()
     (tmp_path / "b.vhd").write_text("entity b is\n  port (a : in std_logic);\nend b;\n")
-    result = run("pyV2S.py", "--format", fmt, str(DEMO), "b.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "svg", str(DEMO), "b.vhd", cwd=tmp_path)
     assert result.returncode == 1, result.stdout + result.stderr
-    # Typst adds "(os error 21)" for svg.
-    assert re.fullmatch(r"vhdl2sch: %s: InputGate\.%s is not written: Is a directory.*\n" % (re.escape(str(DEMO)), fmt),
+    # Typst adds "(os error 21)".
+    assert re.fullmatch(r"vhdl2sch: %s: InputGate\.svg is not written: Is a directory.*\n" % re.escape(str(DEMO)),
                         result.stderr)
-    assert (tmp_path / ("b." + fmt)).is_file(), result.stdout + result.stderr
+    assert (tmp_path / "b.svg").is_file(), result.stdout + result.stderr
 
 
 # At -w400, tall.vhd is about 9060 pixels tall.
@@ -288,37 +287,6 @@ def test_types_for_simulation_are_dashed(tmp_path):
     assert stroke_colors(tmp_path / "sim.svg") == {(255, 0, 0)}
 
 
-# Without the drawing, and with what the drawing does not say: an unknown width, the mode of a linkage port, the
-# constraint of the elements, the order of the file.
-def test_json_of_the_ports(tmp_path):
-    ports = ("clk : in std_logic; d : in std_logic_vector(N-1 downto 0); r : out t_rec; "
-             "b : inout bit_vector(0 to 7); vref : linkage std_logic; c : buffer natural; "
-             "n : out natural range 0 to 255; m : out integer range 0 to DEPTH; t : in t_arr(0 to 3)(7 downto 0)")
-    (tmp_path / "e.vhd").write_text("entity e is\n  port (%s);\nend e;\n" % ports)
-    result = run("pyV2S.py", "--format", "json", "e.vhd", cwd=tmp_path)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "e.json\n"
-    assert json.loads((tmp_path / "e.json").read_text(encoding="utf-8")) == {
-        "format": "vhdl2sch-entity", "version": "0.0", "entity": "e", "ports": [
-        {"name": "clk", "mode": "in", "type": "std_logic", "constraint": None, "element_constraints": [],
-         "width": 1},
-        {"name": "d", "mode": "in", "type": "std_logic_vector", "constraint": "N-1 downto 0", "element_constraints": [],
-         "width": "N"},
-        {"name": "r", "mode": "out", "type": "t_rec", "constraint": None, "element_constraints": [], "width": None},
-        {"name": "b", "mode": "inout", "type": "bit_vector", "constraint": "0 to 7", "element_constraints": [],
-         "width": 8},
-        {"name": "vref", "mode": "linkage", "type": "std_logic", "constraint": None, "element_constraints": [],
-         "width": 1},
-        {"name": "c", "mode": "buffer", "type": "natural", "constraint": None, "element_constraints": [], "width": 31},
-        {"name": "n", "mode": "out", "type": "natural", "constraint": "range 0 to 255", "element_constraints": [],
-         "width": 8},
-        {"name": "m", "mode": "out", "type": "integer", "constraint": "range 0 to DEPTH", "element_constraints": [],
-         "width": None},
-        {"name": "t", "mode": "in", "type": "t_arr", "constraint": "0 to 3", "element_constraints": ["7 downto 0"],
-         "width": None}]}
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.json", "e.vhd"]
-
-
 # Each message names its file, and comes before the line of the file written, even when both outputs go to a pipe.
 def test_messages_name_their_file_in_order(tmp_path):
     (tmp_path / "a.vhd").write_text("entity a is\n  port (d : in t_rec);\nend a;\n")
@@ -349,14 +317,13 @@ def test_verbose_mode_writes_on_stderr(tmp_path):
 
 
 # A file without an entity, as a package, gives no file and no error; the files after it are drawn.
-@pytest.mark.parametrize("fmt", ["svg", "json"])
-def test_file_without_an_entity(tmp_path, fmt):
+def test_file_without_an_entity(tmp_path):
     (tmp_path / "p.vhd").write_text("package p is\n  constant N : natural := 8;\nend package;\n")
     (tmp_path / "e.vhd").write_text("entity e is\n  port (a : in std_logic);\nend e;\n")
-    result = run("pyV2S.py", "--format", fmt, "p.vhd", "e.vhd", cwd=tmp_path)
+    result = run("pyV2S.py", "--format", "svg", "p.vhd", "e.vhd", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stderr == "vhdl2sch: p.vhd: no entity, so nothing is written\n"
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["e.svg", "e.vhd", "p.vhd"]
 
 
 # Every entity of a file is drawn, in a file of its name. The messages name the entity, and an entity without ports, or
@@ -365,36 +332,41 @@ def test_every_entity_of_a_file(tmp_path):
     (tmp_path / "bus.vhd").write_text(
         "entity bus_switch is\n  port (a : in t);\nend;\nentity tb is\nend;\n"
         "entity bus_reg is\n  port (a : in bit);\nend;\nentity bus_gate is\n  port (a : in bit; b : out bit);\nend;\n")
-    (tmp_path / "bus_reg.json").mkdir()
-    result = run("pyV2S.py", "--format", "json", "bus.vhd", cwd=tmp_path)
-    assert (result.returncode, result.stdout) == (1, "bus_switch.json\nbus_gate.json\n")
-    assert result.stderr == ("vhdl2sch: bus.vhd: tb has no ports, so nothing is written\n"
-                             "vhdl2sch: bus.vhd: bus_reg: bus_reg.json is not written: Is a directory\n")
-    ports = {name: json.loads((tmp_path / (name + ".json")).read_text())["ports"] for name in ("bus_switch", "bus_gate")}
-    assert {name: len(ports[name]) for name in ports} == {"bus_switch": 1, "bus_gate": 2}
+    (tmp_path / "bus_reg.svg").mkdir()
+    result = run("pyV2S.py", "--format", "svg", "bus.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (1, "bus_switch.svg\nbus_gate.svg\n")
+    # Typst adds "(os error 21)".
+    assert re.fullmatch(r"vhdl2sch: bus\.vhd: bus_switch: port a: the width of t is not known, so it is labelled t\n"
+                        r"vhdl2sch: bus\.vhd: tb has no ports, so nothing is written\n"
+                        r"vhdl2sch: bus\.vhd: bus_reg: bus_reg\.svg is not written: Is a directory.*\n", result.stderr)
+    # Each schematic is the one of its entity, drawn alone.
+    for name, ports in (("bus_switch", "a : in t"), ("bus_gate", "a : in bit; b : out bit")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "e.vhd").write_text("entity %s is\n  port (%s);\nend;\n" % (name, ports))
+        assert run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path / name).returncode == 0
+        assert (tmp_path / name / (name + ".svg")).read_bytes() == (tmp_path / (name + ".svg")).read_bytes()
+    (tmp_path / "bus_reg.svg").rmdir()
     result = run("pyV2S.py", "--format", "svg", "bus.vhd", cwd=tmp_path)
     assert (result.returncode, result.stdout) == (0, "bus_switch.svg\nbus_reg.svg\nbus_gate.svg\n")
-    assert result.stderr.splitlines()[0] == ("vhdl2sch: bus.vhd: bus_switch: port a: the width of t is not known, so it "
-                                             "is labelled t")
 
 
 # Two files can declare an entity of the same name. The first schematic is kept: a different one does not replace it,
 # with a message and the status 1; the same one is not written again, and is no error.
-@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+@pytest.mark.parametrize("fmt", ["pdf", "svg"])
 def test_entities_of_the_same_name(tmp_path, fmt):
     entity = "entity adc is\n  port (a : in bit; q : out %s);\nend;\narchitecture %s of adc is\nbegin\nend;\n"
     for name, q in (("series7", "bit"), ("ultrascale", "bit_vector(1 downto 0)"), ("dummy", "bit")):
         (tmp_path / (name + ".vhd")).write_text(entity % (q, name))
-    alone = run("pyV2S.py", "--format", "json", "series7.vhd", cwd=tmp_path)
-    assert (alone.returncode, alone.stdout, alone.stderr) == (0, "adc.json\n", "")
-    document = (tmp_path / "adc.json").read_bytes()
+    alone = run("pyV2S.py", "--format", "svg", "series7.vhd", cwd=tmp_path)
+    assert (alone.returncode, alone.stdout, alone.stderr) == (0, "adc.svg\n", "")
+    drawing = (tmp_path / "adc.svg").read_bytes()
     result = run("pyV2S.py", "--format", fmt, "series7.vhd", "dummy.vhd", cwd=tmp_path)
     assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
     result = run("pyV2S.py", "--format", fmt, "series7.vhd", "ultrascale.vhd", "dummy.vhd", cwd=tmp_path)
     assert (result.returncode, result.stdout) == (1, "adc.%s\n" % fmt)
     assert result.stderr == ("vhdl2sch: ultrascale.vhd: adc.%s is not written: it would replace the one of series7.vhd, "
                              "which is different; draw this file from another folder\n" % fmt)
-    assert fmt != "json" or (tmp_path / "adc.json").read_bytes() == document
+    assert fmt != "svg" or (tmp_path / "adc.svg").read_bytes() == drawing
     # The file of an earlier run is replaced.
     result = run("pyV2S.py", "--format", fmt, "ultrascale.vhd", cwd=tmp_path)
     assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
@@ -410,7 +382,7 @@ def test_entities_whose_names_differ_by_their_case(tmp_path):
 
 
 # An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
-@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+@pytest.mark.parametrize("fmt", ["pdf", "svg"])
 def test_entity_without_ports(tmp_path, fmt):
     (tmp_path / "tb_fifo.vhd").write_text(
         "entity tb_fifo is\nend tb_fifo;\narchitecture sim of tb_fifo is\nbegin\nend sim;\n")
@@ -431,23 +403,32 @@ def test_types_read_in_the_packages(tmp_path):
     (tmp_path / "base" / "StdRtlPkg.vhd").write_text(
         "library ieee;\nuse ieee.std_logic_1164.all;\npackage StdRtlPkg is\n  subtype sl is std_logic;\n"
         "  subtype slv is std_logic_vector;\nend package StdRtlPkg;\n")
-    (tmp_path / "UartTx.vhd").write_text(
-        "library ieee;\nuse ieee.std_logic_1164.all;\nlibrary surf;\nuse surf.StdRtlPkg.all;\n"
-        "entity UartTx is\n  port (clk : in sl; wrData : in slv(7 downto 0); tx : out sl);\nend entity UartTx;\n")
+    text = ("library ieee;\nuse ieee.std_logic_1164.all;\nlibrary surf;\nuse surf.StdRtlPkg.all;\n"
+            "entity UartTx is\n  port (clk : in sl; wrData : in slv(7 downto 0); tx : out sl);\nend entity UartTx;\n")
+    (tmp_path / "UartTx.vhd").write_text(text)
+    # The same entity, with the types that sl and slv stand for.
+    (tmp_path / "standard").mkdir()
+    (tmp_path / "standard" / "UartTx.vhd").write_text(
+        text.replace("use surf.StdRtlPkg.all;\n", "").replace("slv(", "std_logic_vector(").replace(" sl", " std_logic"))
 
-    def ports(*args):
-        result = run("pyV2S.py", "--format", "json", *args, cwd=tmp_path)
+    def drawing(*args, cwd=tmp_path):
+        result = run("pyV2S.py", "--format", "svg", *args, cwd=cwd)
         assert result.returncode == 0, result.stdout + result.stderr
-        document = json.loads((tmp_path / "UartTx.json").read_text())
-        return [port["width"] for port in document["ports"]], result.stderr
+        return (cwd / "UartTx.svg").read_bytes(), result.stderr
 
-    assert ports("-L", "base", "UartTx.vhd") == ([1, 8, 1], "")
-    assert ports("UartTx.vhd", "base/StdRtlPkg.vhd") == (
-        [1, 8, 1], "vhdl2sch: base/StdRtlPkg.vhd: no entity, so nothing is written\n")
-    widths, messages = ports("UartTx.vhd")
-    assert widths == [None, None, None]
-    assert messages.splitlines()[0] == ("vhdl2sch: UartTx.vhd: package StdRtlPkg is not read, so the types it may "
-                                        "declare are drawn by their names: give its file, or its folder with -L")
+    standard, messages = drawing("UartTx.vhd", cwd=tmp_path / "standard")
+    assert messages == ""
+    assert drawing("-L", "base", "UartTx.vhd") == (standard, "")
+    assert drawing("UartTx.vhd", "base/StdRtlPkg.vhd") == (
+        standard, "vhdl2sch: base/StdRtlPkg.vhd: no entity, so nothing is written\n")
+    by_name, messages = drawing("UartTx.vhd")
+    assert by_name != standard
+    assert messages.splitlines() == [
+        "vhdl2sch: UartTx.vhd: package StdRtlPkg is not read, so the types it may declare are drawn by their names: "
+        "give its file, or its folder with -L",
+        "vhdl2sch: UartTx.vhd: port clk: the width of sl is not known, so it is labelled sl",
+        "vhdl2sch: UartTx.vhd: port wrData: the width of slv(7 downto 0) is not known, so it is labelled slv",
+        "vhdl2sch: UartTx.vhd: port tx: the width of sl is not known, so it is labelled sl"]
 
 
 def test_library_that_is_not_a_folder(tmp_path):
@@ -459,18 +440,16 @@ def test_library_that_is_not_a_folder(tmp_path):
 
 
 # The file of an extended identifier takes its plain name, where any character other than a letter, a digit or _
-# becomes _: no backslash for a shell to read, no "/" to make a path. The JSON keeps the name as declared.
+# becomes _: no backslash for a shell to read, no "/" to make a path.
 @pytest.mark.parametrize("entity, name", [("\\ent A\\", "ent_A"), ("\\a/b\\", "a_b"), ("\\it's\\", "it_s"),
                                           ("\\état\\", "état"), ("\\a\\\\b\\", "a_b"), ("\\\\\\\\", "_"),
                                           ("\\a  b\\", "a__b")])
 def test_file_of_an_extended_identifier(tmp_path, entity, name):
     (tmp_path / "e.vhd").write_text("entity %s is\n  port (a : in bit);\nend entity;\n" % entity, encoding="utf-8")
-    for fmt in ("svg", "json"):
-        result = run("pyV2S.py", "--format", fmt, "e.vhd", cwd=tmp_path)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout == "%s.%s\n" % (name, fmt)
-    assert json.loads((tmp_path / (name + ".json")).read_text(encoding="utf-8"))["entity"] == entity
-    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["e.vhd", name + ".svg", name + ".json"])
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "%s.svg\n" % name
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["e.vhd", name + ".svg"])
 
 
 # The drawing shows the plain names: the backslashes around an extended identifier only allow a space or another
