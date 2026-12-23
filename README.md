@@ -83,18 +83,18 @@ end fifo_groups;
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports in three groups">
 
-`vhdl2sch fifo_groups.vhd` draws three groups of ports, one under the other, with a space between them. The inputs of a group face its outputs. Two rules make the groups:
+The groups come from the comments of the code:
 
-  1. A comment `--` alone on its line begins a group, which goes on to the next one. Its text does not matter, and it is not drawn: a line of dashes or a port commented out begins a group too. A comment after some code, on the same line, begins none, and neither does an empty line.
-  2. When the comments only part the inputs from the outputs, as `-- inputs` and `-- outputs`, the ports are drawn without groups: the two sides of the box tell it already.
+  1. A comment `--` alone on its line begins a group, whatever its text.
+  2. When the comments only separate the inputs from the outputs, the ports are drawn without groups.
 
-To draw the ports without groups, whatever the comments, use `--no-groups`:
+To draw the ports without groups, use `--no-groups`:
 
     vhdl2sch --no-groups fifo_groups.vhd
 
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups-no-groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports without groups">
 
-All the inputs are then together on the left, and all the outputs on the right, for every entity of the command. To remove one group only, move its comment to the end of the line of a port.
+To remove one group only, move its comment to the end of the line of a port.
 
 Colors
 ------
@@ -180,9 +180,9 @@ or, from the repository, in the virtual environment:
 
 Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs it too.
 
-vhdl2sch reads the entities of each file it is given and writes the schematic of each one in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. The VHDL files can be in UTF-8, in UTF-16 or in ISO 8859-1. A file without an entity, as a package, is skipped with a message; its packages are still read for the types they declare. An entity without ports, as a test bench, is skipped with a message too. When several files declare an entity of the same name, as one for each family of FPGA, the first schematic is kept: one that is different is not written, and vhdl2sch says so and ends with the status 1.
+vhdl2sch reads the entities of each file it is given and writes the schematic of each one in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. The VHDL files can be in UTF-8, in UTF-16 or in ISO 8859-1. A file without an entity, as a package, is skipped with a message; its packages are still read for the types they declare. An entity without ports, as a test bench, is skipped with a message too. When several files declare an entity of the same name, only the first schematic is written. If another one is different, vhdl2sch says so and ends with the status 1.
 
-The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, with the name of the entity when the file has several, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
+The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
 
 vhdl2sch knows the width of the usual types, such as `std_logic`, `bit`, `boolean`, their vectors, `signed`, `unsigned`, `sfixed`, `ufixed`, `integer`, `natural` and `positive`.
 
@@ -201,7 +201,7 @@ Options
     * `png`
     * `svg`
     * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
-  * `--no-groups` : draw all the ports together, without the groups that the comments between them make (see [Groups of ports](#groups-of-ports))
+  * `--no-groups` : draw the ports without groups (see [Groups of ports](#groups-of-ports))
   * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
   * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.
