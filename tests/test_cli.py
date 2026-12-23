@@ -359,6 +359,56 @@ def test_file_without_an_entity(tmp_path, fmt):
     assert sorted(path.name for path in tmp_path.iterdir()) == ["e.%s" % fmt, "e.vhd", "p.vhd"]
 
 
+# Every entity of a file is drawn, in a file of its name. The messages name the entity, and an entity without ports, or
+# that cannot be written, does not stop the next ones.
+def test_every_entity_of_a_file(tmp_path):
+    (tmp_path / "bus.vhd").write_text(
+        "entity bus_switch is\n  port (a : in t);\nend;\nentity tb is\nend;\n"
+        "entity bus_reg is\n  port (a : in bit);\nend;\nentity bus_gate is\n  port (a : in bit; b : out bit);\nend;\n")
+    (tmp_path / "bus_reg.json").mkdir()
+    result = run("pyV2S.py", "--format", "json", "bus.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (1, "bus_switch.json\nbus_gate.json\n")
+    assert result.stderr == ("vhdl2sch: bus.vhd: tb has no ports, so nothing is written\n"
+                             "vhdl2sch: bus.vhd: bus_reg: bus_reg.json is not written: Is a directory\n")
+    ports = {name: json.loads((tmp_path / (name + ".json")).read_text())["ports"] for name in ("bus_switch", "bus_gate")}
+    assert {name: len(ports[name]) for name in ports} == {"bus_switch": 1, "bus_gate": 2}
+    result = run("pyV2S.py", "--format", "svg", "bus.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (0, "bus_switch.svg\nbus_reg.svg\nbus_gate.svg\n")
+    assert result.stderr.splitlines()[0] == ("vhdl2sch: bus.vhd: bus_switch: port a: the width of t is not known, so it "
+                                             "is labelled t")
+
+
+# Two files can declare an entity of the same name. The first schematic is kept: a different one does not replace it,
+# with a message and the status 1; the same one is not written again, and is no error.
+@pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
+def test_entities_of_the_same_name(tmp_path, fmt):
+    entity = "entity adc is\n  port (a : in bit; q : out %s);\nend;\narchitecture %s of adc is\nbegin\nend;\n"
+    for name, q in (("series7", "bit"), ("ultrascale", "bit_vector(1 downto 0)"), ("dummy", "bit")):
+        (tmp_path / (name + ".vhd")).write_text(entity % (q, name))
+    alone = run("pyV2S.py", "--format", "json", "series7.vhd", cwd=tmp_path)
+    assert (alone.returncode, alone.stdout, alone.stderr) == (0, "adc.json\n", "")
+    document = (tmp_path / "adc.json").read_bytes()
+    result = run("pyV2S.py", "--format", fmt, "series7.vhd", "dummy.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
+    result = run("pyV2S.py", "--format", fmt, "series7.vhd", "ultrascale.vhd", "dummy.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == (1, "adc.%s\n" % fmt)
+    assert result.stderr == ("vhdl2sch: ultrascale.vhd: adc.%s is not written: it would replace the one of series7.vhd, "
+                             "which is different; draw this file from another folder\n" % fmt)
+    assert fmt != "json" or (tmp_path / "adc.json").read_bytes() == document
+    # The file of an earlier run is replaced.
+    result = run("pyV2S.py", "--format", fmt, "ultrascale.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "adc.%s\n" % fmt, "")
+
+
+# Two names that differ by their case are two files, but on a file system without case, as that of macOS.
+def test_entities_whose_names_differ_by_their_case(tmp_path):
+    (tmp_path / "a.vhd").write_text("entity Top is\n  port (a : in bit);\nend;\n")
+    (tmp_path / "b.vhd").write_text("entity top is\n  port (a : in bit);\nend;\n")
+    without_case = (tmp_path / "A.VHD").exists()
+    result = run("pyV2S.py", "--format", "svg", "a.vhd", "b.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stdout) == ((1, "Top.svg\n") if without_case else (0, "Top.svg\ntop.svg\n"))
+
+
 # An entity without ports, as a test bench, gives no file and no error; the files after it are drawn.
 @pytest.mark.parametrize("fmt", ["pdf", "svg", "json"])
 def test_entity_without_ports(tmp_path, fmt):
@@ -446,9 +496,75 @@ def test_drawing_of_extended_identifiers(tmp_path, monkeypatch):
         cli.main()
     assert end.value.code == 0
     assert [entity["name"] for entity in drawn] == ["ent A\\B\\C"]
-    assert [(port["name"], port["label"]) for port in drawn[0]["inputs"] + drawn[0]["outputs"]] == [
+    (group,) = drawn[0]["groups"]
+    assert [(port["name"], port["label"]) for port in group["inputs"] + group["outputs"]] == [
         ("my port", None), ("a\\b\\c", None), ("q", "work.p.My\\T\\U")]
     assert (tmp_path / "ent_A_B_C.pdf").is_file()
+
+
+GROUPS = """entity e is
+  port (
+    -- Control
+    clk : in bit;
+    rst : in bit;
+    -- Write
+    wr   : in bit;
+    full : out bit;
+    -- Read
+    rd    : in bit;
+    empty : out bit;
+    dout  : out bit
+  );
+end;
+"""
+
+
+# The groups are drawn one under the other, with a space of 10 points between them. In a group, the first output is on
+# the row of the first input. The text of the comments is not drawn.
+def test_groups_are_drawn_one_under_the_other(tmp_path):
+    (tmp_path / "e.vhd").write_text(GROUPS)
+    result = run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+    svg = (tmp_path / "e.svg").read_text()
+    wires = [(float(y), float(length) < 0) for y, length in
+             re.findall(r'translate\([\d.]+ ([\d.]+)\)" d="M 0 0h (-?[\d.]+)"', svg)]
+    top = min(wires)[0]
+    # The rows, from the top: clk and rst; wr and full; rd and empty, dout.
+    assert [y - top for y, left in wires if left] == [0, 18, 46, 74]
+    assert [y - top for y, left in wires if not left] == [46, 74, 92]
+    # One text for the name of the entity, and one for each port.
+    assert svg.count('<g transform="matrix(1 0 0 -1 ') == 8
+
+
+# With --no-groups, or when the comments part nothing on either side, the drawing is the one without the comments.
+@pytest.mark.parametrize("options, text", [
+    (["--no-groups"], GROUPS),
+    ([], "entity e is\n  port (\n    -- Inputs\n    clk, rst, wr, rd : in bit;\n    -- Outputs\n"
+         "    full, empty, dout : out bit\n  );\nend;\n"),
+], ids=["--no-groups", "inputs and outputs"])
+def test_ports_drawn_without_groups(tmp_path, options, text):
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "e.vhd").write_text(text)
+    (tmp_path / "plain" / "e.vhd").write_text(re.sub(" *--.*\n", "", text))
+    for folder, arguments in (tmp_path, options), (tmp_path / "plain", []):
+        result = run("pyV2S.py", "--format", "svg", *arguments, "e.vhd", cwd=folder)
+        assert (result.returncode, result.stderr) == (0, "")
+    assert (tmp_path / "e.svg").read_bytes() == (tmp_path / "plain" / "e.svg").read_bytes()
+
+
+def size(svg):
+    """Width and height of an SVG, in points."""
+    return tuple(map(float, re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg.read_text()).groups()))
+
+
+# The space between the groups is in the height that is checked before drawing.
+def test_height_of_a_png_with_groups(tmp_path):
+    (tmp_path / "e.vhd").write_text(GROUPS)
+    for options in [], ["--no-groups"]:
+        assert run("pyV2S.py", "--format", "svg", *options, "e.vhd", cwd=tmp_path).returncode == 0
+        width, height = size(tmp_path / "e.svg")
+        assert run("pyV2S.py", "--format", "png", "-w", "1000", *options, "e.vhd", cwd=tmp_path).returncode == 0
+        assert abs(png_size(tmp_path / "e.png")[1] - 1000 * height / width) < 1
 
 
 # Typst markup in the names (#, $, *, @, _) is drawn as text, not run.

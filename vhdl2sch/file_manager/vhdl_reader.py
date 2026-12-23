@@ -2,54 +2,69 @@
 # -*- coding: utf-8 -*-
 
 import os
+import re
 import sys
 from vhdl2sch.file_manager.lexer import clean, hide, key, read_text, show, uses_of
 from vhdl2sch.file_manager.library import Library
 from vhdl2sch.vhdl_objects.entity import Entity
 from vhdl2sch.vhdl_objects.wire import INTEGERS, ONE_WIRE, SIMULATION, VECTORS, Wire
+from vhdl2sch.tools import messages
 from vhdl2sch.tools.messages import report
 from vhdl2sch.tools.options import Options
+
+# What hide_literals leaves of a comment alone on its line.
+MARK = "\1"
 
 # The types whose width the drawing knows, or that it draws dashed.
 STANDARD = ONE_WIRE + INTEGERS + VECTORS + SIMULATION
 
 
+def entity_declaration(words):
+    """The index of the word "entity" that starts the declaration "entity name is" in the lowercase words of a
+    statement, or None."""
+    for i in range(len(words) - 2):
+        if words[i] == "entity" and words[i + 2] == "is":
+            return i
+    return None
+
+
 class Vhdl_reader:
 
     """
-    Vhdl_reader take the .vhd file and return a full entity
+    Vhdl_reader take the .vhd file and return its entities, in the order of the file
     """
 
     def __init__(self, filename, options, library=None):
-        self.state = "start_parsing"
-        self.lib_part = ""
-        self.entity_part = ""
-        # The declaration of the entity, its ";" kept as words, up to the ";" before its first word "end".
-        self.header_part = ""
-        # The generic constants of the entity, by name, whose subtype a port can take.
-        self.generics = {}
-
         self.long_file_name = filename
         self.extract_file_name(self.long_file_name)
 
-        self.entity = None
-
-        self.entity = Entity()
-        self.other_entities = []
-        self.parse_vhdl_file()
+        self.text = self.read_file()
         # The packages that declare the types of the ports: by default, those of the file itself.
         if library is None:
             library = Library()
             library.read_text(self.text)
         self.library = library
-        self.uses = self.context_uses()
-        self.parse_generics()
-        self.parse_entity_part()
-        self.report_unread_packages()
-        if self.other_entities:
-            report("only the first entity is read, %s, not %s" % (self.entity.name, ", ".join(self.other_entities)))
 
-
+        self.entities = []
+        declarations = self.parse_vhdl_file()
+        unread = []
+        # The entity being read; what precedes it since the entity before it; its declaration, its ";" kept as words,
+        # up to the ";" before its first word "end"; and its generic and port clauses, a statement per line.
+        for declaration in declarations:
+            self.entity, self.lib_part, self.header_part, self.entity_part = declaration
+            if len(declarations) > 1:
+                messages.current_entity = self.entity.name
+            # The generic constants of the entity, by name, whose subtype a port can take.
+            self.generics = {}
+            self.uses = self.context_uses()
+            self.parse_generics()
+            self.parse_entity_part()
+            unread += [package for package in self.unread_packages() if package not in unread]
+            self.entities.append(self.entity)
+        messages.current_entity = None
+        self.report_unread_packages(unread)
+        # The first entity, or one without a name when the file has none.
+        self.entity = self.entities[0] if self.entities else Entity()
 
         if options.verbose is True:
             self.verbose()
@@ -58,8 +73,11 @@ class Vhdl_reader:
         self.filename = long_file_name.split("/")[-1]
 
     def parse_vhdl_file(self):
+        """The entities declared in the file, each one with the text to read its generics and its ports in: a list of
+        [entity, lib_part, header_part, entity_part]. entity_part keeps the marks of the comments."""
+        declarations = []
+        state, lib_part = "start_parsing", ""
         vhdl_part = ""
-        self.text = self.read_file()
         for raw_line in self.hide_literals(self.text).split("\n"):
             # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
@@ -67,7 +85,8 @@ class Vhdl_reader:
             vhdl_part = vhdl_part + raw_line
 
         # split the line at each ;
-        for raw_line in vhdl_part.split(";"):
+        for marked_line in vhdl_part.split(";"):
+            raw_line = marked_line.replace(MARK, " ")
             # split the line at each space
             real_words = raw_line.split()
             # the same but  with lowercase
@@ -81,42 +100,37 @@ class Vhdl_reader:
             # now the file looks better we can parse it much easier
             # look at it if you want
             # print raw_line
-            if self.state == "start_parsing":
-                if "entity" in clean_words:
-                    if "is" in clean_words:
-                        # ok we just found the start of the entity so locate
-                        # entity name
-                        locate_entity = clean_words.index("entity")
-                        self.entity.set_name(self.show_literals(real_words[locate_entity + 1]))
-                        self.header_part = " ".join(real_words[locate_entity:]) + " ; "
-                        # and look for port definitions
-                        self.state = "parse_entity"
-                        # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
-                        if clean_words[locate_entity + 3:locate_entity + 4] in (["end"], ["begin"]):
-                            self.state = "after_entity"
+            if state == "start_parsing":
+                # An entity is declared by "entity name is": "entity work.child port map" in an architecture, or
+                # "use entity work.comp" in a configuration, instantiates one.
+                locate_entity = entity_declaration(clean_words)
+                if locate_entity is not None:
+                    entity = Entity()
+                    entity.set_name(self.show_literals(real_words[locate_entity + 1]))
+                    header_part = " ".join(real_words[locate_entity:]) + " ; "
+                    entity_part = ""
+                    # and look for port definitions
+                    # Without generic and port clauses, "entity tb is" is followed by "end" or "begin".
+                    if clean_words[locate_entity + 3:locate_entity + 4] not in (["end"], ["begin"]):
+                        state = "parse_entity"
 
-                        # if port definition is just after entity (eg no
-                        # Generic)
+                    # if port definition is just after entity (eg no
+                    # Generic)
 
-                        if "port" in clean_words:
-                            locate_port = clean_words.index("port")
-                            for i in range(locate_port, len(clean_words)):
-                                self.entity_part += real_words[i] + " "
-                            self.entity_part += "\n"
+                    if "port" in clean_words:
+                        marked_words = marked_line.split()
+                        locate_port = [word.lower() for word in marked_words].index("port")
+                        entity_part = " ".join(marked_words[locate_port:]) + " \n"
+                    declarations.append([entity, lib_part, header_part, entity_part])
+                    lib_part = ""
                 else:
-                    self.lib_part += raw_line + "\n"
+                    lib_part += raw_line + "\n"
+            elif "end" in clean_words:
+                state = "start_parsing"
             else:
-                if self.state == "parse_entity":
-                    if "end" in clean_words:
-                        locate_end = clean_words.index("end")
-                        self.state = "after_entity"
-                    else:
-                        self.entity_part += raw_line + "\n"
-                        self.header_part += raw_line + " ; "
-                elif self.state == "after_entity":
-                    for i in range(len(clean_words) - 2):
-                        if clean_words[i] == "entity" and clean_words[i + 2] == "is":
-                            self.other_entities.append(self.show_literals(real_words[i + 1]))
+                declarations[-1][2] += raw_line + " ; "
+                declarations[-1][3] += marked_line + "\n"
+        return declarations
 
     def parse_generics(self):
         """
@@ -177,7 +191,10 @@ class Vhdl_reader:
                     depth = 1
 
             if state == "parse_port":
-                clean_words = self.clean_line(raw_line).split()
+                # A comment alone on its line, before a port, begins a group.
+                if MARK in raw_line.partition(":")[0]:
+                    self.entity.begin_group()
+                clean_words = self.clean_line(raw_line.replace(MARK, " ")).split()
                 # The clause ends at the ")" of "port (": a constant or an assertion after it is no port. This
                 # ")" can also come alone, after the ";" that VHDL-2019 allows after the last port.
                 for i, word in enumerate(clean_words):
@@ -391,27 +408,27 @@ class Vhdl_reader:
                     return True
         return False
 
-    def report_unread_packages(self):
-        """A message when a port has a type that no package read declares, and the entity uses packages that are not
-        read, outside the libraries ieee and std: they may declare it."""
-        unknown = []
-        for wire in self.entity.ports:
-            type_mark = wire.standard().type_mark
-            if (type_mark.lower().rsplit(".", 1)[-1] not in STANDARD and "'" not in type_mark
-                    and self.library.find(type_mark, self.uses) is None):
-                unknown.append(wire)
+    def unread_packages(self):
+        """The packages that the entity uses and that are not read, outside the libraries ieee and std, when a port has
+        a type that no package read declares: they may declare it."""
+        types = [wire.standard().type_mark for wire in self.entity.ports]
+        if all(type_mark.lower().rsplit(".", 1)[-1] in STANDARD or "'" in type_mark
+               or self.library.find(type_mark, self.uses) is not None for type_mark in types):
+            return []
         unread = []
         for library, package, item in self.uses:
             if (library.lower() not in ("ieee", "std") and package.lower() != "all"
                     and key(package) not in self.library.packages and key(package) not in self.library.instances
                     and package not in unread):
                 unread.append(package)
-        if not unknown or not unread:
-            return
+        return unread
+
+    def report_unread_packages(self, unread):
+        """A message on the packages of unread_packages, for all the entities of the file."""
         if len(unread) == 1:
             report("package %s is not read, so the types it may declare are drawn by their names: give its file, "
                    "or its folder with -L" % unread[0])
-        else:
+        elif unread:
             report("packages %s are not read, so the types they may declare are drawn by their names: give their "
                    "files, or their folders with -L" % ", ".join(unread))
 
@@ -440,8 +457,10 @@ class Vhdl_reader:
     def hide_literals(self, text):
         """
         text without its comments, and with its strings, characters and extended identifiers hidden in
-        self.literals: each one is replaced by its number in the list, between two NUL characters.
+        self.literals: each one is replaced by its number in the list, between two NUL characters. A comment alone on
+        its line leaves a MARK.
         """
+        text = re.sub(r"^[ \t]*(?=--)", " %s " % MARK, text.replace(MARK, " "), flags=re.MULTILINE)
         hidden, self.literals = hide(text)
         return hidden
 
@@ -456,29 +475,17 @@ class Vhdl_reader:
         """The ports read, on stderr: stdout keeps only the names of the files written."""
         sys.stdout.flush()
         print("input file: %s" % self.filename, file=sys.stderr)
-        print("entity name: %s" % self.entity.name, file=sys.stderr)
-        print("%d inputs" % len(self.entity.inputs), file=sys.stderr)
-        for i in range(0, len(self.entity.inputs)):
-            self.entity.inputs[i].verbose()
-
-        print("%d outputs" % len(self.entity.outputs), file=sys.stderr)
-        for i in range(0, len(self.entity.outputs)):
-            self.entity.outputs[i].verbose()
-
-        print("%d inouts" % len(self.entity.inouts), file=sys.stderr)
-        for i in range(0, len(self.entity.inouts)):
-            self.entity.inouts[i].verbose()
-
-        print("%d linkages" % len(self.entity.linkages), file=sys.stderr)
-        for wire in self.entity.linkages:
-            wire.verbose()
-
-        pass
+        for entity in self.entities or [self.entity]:
+            print("entity name: %s" % entity.name, file=sys.stderr)
+            for mode, wires in (("inputs", entity.inputs), ("outputs", entity.outputs), ("inouts", entity.inouts),
+                                ("linkages", entity.linkages)):
+                print("%d %s" % (len(wires), mode), file=sys.stderr)
+                for wire in wires:
+                    wire.verbose()
 
     def read_file(self):
         """
-        The text of the file, in UTF-8 or else in ISO 8859-1, the character set of the VHDL standard. Sets
-        self.encoding, the one that decoded it. A byte order mark at the start of a UTF-8 file is not part of the text.
+        The text of the file, as read_text of lexer.py gives it. Sets self.encoding, the one that decoded it.
         """
         text, self.encoding = read_text(self.long_file_name)
         return text

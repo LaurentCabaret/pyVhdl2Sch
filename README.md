@@ -1,6 +1,6 @@
 vhdl2sch
 ========
-vhdl2sch is a documentation generator. It reads the entity of a VHDL file (.vhd) and draws its schematic as a PDF, SVG or PNG file.
+vhdl2sch is a documentation generator. It reads the entities of a VHDL file (.vhd) and draws the schematic of each one as a PDF, SVG or PNG file.
 
 ```vhdl
 entity fifo is
@@ -24,7 +24,7 @@ end fifo;
 
 `vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic, or by a constant of a package, keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits, and `natural range 0 to DEPTH`, whose bits depend on a name, is labelled with its type and its range, `natural 0 to DEPTH`: the values it takes, not a count of wires. `clk` is marked as a clock, from its name.
 
-vhdl2sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`vhdl2sch/fonts`, under the SIL Open Font License 1.1). It is a rewrite of the first Vhdl2Sch, which was based on Qt and LaTeX. Until 0.4.0, it was named pyVhdl2Sch, its command pyV2S, and its JSON format `pyvhdl2sch-entity`.
+vhdl2sch is written in Python and draws with [Typst](https://typst.app), in the Jura font that it ships (`vhdl2sch/fonts`, under the SIL Open Font License 1.1).
 
 Examples
 ========
@@ -57,6 +57,44 @@ end adc_model;
 <img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
 
 A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. A type drawn by its name is written as the code writes it, capitals included: `REAL`, `Natural 0 to DEPTH`. An inout is drawn on the right, under the outputs, with a head at each end of its wire: it drives and reads.
+
+Groups of ports
+---------------
+```vhdl
+entity fifo_groups is
+  generic (
+    WIDTH : positive := 8
+  );
+  port (
+    -- Control
+    clk   : in  std_logic;
+    rst   : in  std_logic;
+    -- Write interface
+    wr_en : in  std_logic;
+    din   : in  std_logic_vector(WIDTH-1 downto 0);
+    full  : out std_logic;
+    -- Read interface
+    rd_en : in  std_logic;
+    dout  : out std_logic_vector(WIDTH-1 downto 0);
+    empty : out std_logic
+  );
+end fifo_groups;
+```
+
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports in three groups">
+
+The groups come from the comments of the code:
+
+  1. A comment `--` alone on its line begins a group, whatever its text.
+  2. When the comments only separate the inputs from the outputs, the ports are drawn without groups.
+
+To draw the ports without groups, use `--no-groups`:
+
+    vhdl2sch --no-groups fifo_groups.vhd
+
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups-no-groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports without groups">
+
+To remove one group only, move its comment to the end of the line of a port.
 
 Colors
 ------
@@ -142,7 +180,7 @@ or, from the repository, in the virtual environment:
 
 Where vhdl2sch is installed with pip, `python3 -m vhdl2sch myVhdlfile.vhd` runs it too.
 
-vhdl2sch reads the entity of each file it is given and writes its schematic in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. A file without an entity, as a package, is skipped with a message; its packages are still read for the types they declare. An entity without ports, as a test bench, is skipped with a message too.
+vhdl2sch reads the entities of each file it is given and writes the schematic of each one in the current folder, named after the entity: `myEntity.pdf` by default. An extended identifier is drawn without the backslashes around it, and a doubled one inside stands for one. The name of the file is the one drawn, where any character other than a letter, a digit or `_` becomes `_`: `\Fifo Top\` is drawn as `Fifo Top` in `Fifo_Top.pdf`. The VHDL files can be in UTF-8, in UTF-16 or in ISO 8859-1. A file without an entity, as a package, is skipped with a message; its packages are still read for the types they declare. An entity without ports, as a test bench, is skipped with a message too. When several files declare an entity of the same name, only the first schematic is written. If another one is different, vhdl2sch says so and ends with the status 1.
 
 The standard output gets the names of the files written, one per line, and nothing else. A name comes from the entity, not from the VHDL file, so a script reads it there: `vhdl2sch *.vhd | xargs -I{} cp {} doc/images/`. The errors and the warnings, as a port of unknown width or a file not found, go to the standard error, as `vhdl2sch: myVhdlfile.vhd: message`, and so do the ports listed by `-v`: `vhdl2sch *.vhd > list` keeps them on the screen.
 
@@ -163,12 +201,11 @@ Options
     * `png`
     * `svg`
     * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
+  * `--no-groups` : draw the ports without groups (see [Groups of ports](#groups-of-ports))
   * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
   * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.
   * `--background-color COLOR` : background color, white by default
-
-The options changed in v0.4.0: `-fgred` is now `--foreground-color red`, `-bgblue` is `--background-color blue` and `-ftpng` is `--format png`. Given the old form, vhdl2sch stops and gives the new one.
 
 An option takes its value as the next argument or after `=`: `--format png` or `--format=png`, `-w 1000` or `-w1000`. Options and files can come in any order; `--` ends the options, for a file whose name starts with `-`.
 

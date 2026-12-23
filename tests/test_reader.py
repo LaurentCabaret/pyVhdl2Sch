@@ -52,14 +52,56 @@ def test_end_in_the_generic_clause(tmp_path, generic):
     assert (entity.name, [wire.name for wire in entity.inputs]) == ("e", ["a"])
 
 
-# Only the first entity is read; a message names the others, as for F2.vhd. An instance is no entity.
-def test_other_entities_are_named(tmp_path, capsys):
+# Every entity of the file is read, in its order, with its own ports and generics. An instance is no entity.
+def test_every_entity_is_read(tmp_path, capsys):
     path = tmp_path / "e.vhd"
-    path.write_text("entity first is\n  port (a : in std_logic);\nend first;\n\n"
+    path.write_text("entity first is\n  generic (g : bit_vector(3 downto 0));\n  port (a : out g'subtype);\nend first;\n\n"
                     "architecture rtl of first is\nbegin\n  u : entity work.second port map (b => a);\nend rtl;\n\n"
-                    "entity second is\n  port (b : in std_logic);\nend second;\n\nentity third is\nend third;\n")
+                    "entity second is\n  port (b : in bit; c : out g'subtype);\nend second;\n\n"
+                    "entity third is\nend third;\n")
+    entities = Vhdl_reader(str(path), Options()).entities
+    assert [(entity.name, [(wire.name, wire.dir, wire.width()) for wire in entity.ports]) for entity in entities] == [
+        ("first", [("a", "out", 4)]), ("second", [("b", "in", 1), ("c", "out", None)]), ("third", [])]
+    assert capsys.readouterr().err == ""
+
+
+# The use clauses before an entity are its own: those of the first entity are not those of the second, nor those of an
+# architecture between them.
+def test_each_entity_has_its_use_clauses(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    path.write_text("package p is\n  subtype t is bit;\nend;\npackage q is\n  subtype t is bit_vector(1 downto 0);\nend;\n"
+                    "use work.p.all;\nentity a is\n  port (x : in t);\nend a;\n"
+                    "architecture rtl of a is\n  use work.p.all;\nbegin\nend rtl;\n"
+                    "use work.q.all;\nentity b is\n  port (x : in t);\nend b;\n"
+                    "entity c is\n  port (x : in t);\nend c;\n")
+    entities = Vhdl_reader(str(path), Options()).entities
+    assert [(entity.name, entity.ports[0].width()) for entity in entities] == [("a", 1), ("b", 2), ("c", None)]
+
+
+# The package that two entities use is named once; a message on a port names its entity when the file has several.
+def test_messages_of_several_entities(tmp_path, capsys):
+    path = tmp_path / "e.vhd"
+    entity = "use work.p.all;\nentity %s is\n  port (x : in t; %s : in bit);\nend;\n"
+    path.write_text(entity % ("a", "y") + entity % ("b", "y z"))
+    Vhdl_reader(str(path), Options())
+    assert capsys.readouterr().err.splitlines() == [
+        'vhdl2sch: b: y z: one name is expected before ":", so it is not read as a port',
+        "vhdl2sch: package p is not read, so the types it may declare are drawn by their names: give its file, or its "
+        "folder with -L"]
+
+
+# Only "entity name is" declares an entity: an instance in an architecture or a configuration, or a word "entity" at
+# the end of a statement, is none.
+@pytest.mark.parametrize("text", [
+    "architecture rtl of top is\nbegin\n  u1 : entity work.child port map (a => b);\nend rtl;\n",
+    "configuration c of top is\n  for rtl\n    for u1 : comp use entity work.comp;\n    end for;\n  end for;\n"
+    "end configuration;\n",
+    "x is entity;\n"])
+def test_an_instance_is_no_entity(tmp_path, capsys, text):
+    path = tmp_path / "a.vhd"
+    path.write_text(text)
     entity = Vhdl_reader(str(path), Options()).entity
-    assert (entity.name, capsys.readouterr().err) == ("first", "vhdl2sch: only the first entity is read, first, not second, third\n")
+    assert (entity.name, capsys.readouterr().err) == (None, "")
 
 
 def test_keywords_in_any_case(tmp_path):
@@ -566,12 +608,24 @@ def test_encoding(tmp_path, text, name, encoding):
     assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == (name, ["a"], encoding)
 
 
-# A byte order mark at the start of a UTF-8 file is not part of the text: the entity is read.
-def test_byte_order_mark(tmp_path):
-    path = tmp_path / "e.vhd"
-    path.write_bytes(b"\xef\xbb\xbfentity e is\n  port (a : in std_logic);\nend;\n")
-    reader = Vhdl_reader(str(path), Options())
-    assert (reader.entity.name, [wire.name for wire in reader.entity.inputs], reader.encoding) == ("e", ["a"], "utf-8")
+# A byte order mark at the start of a file, in UTF-8 or in UTF-16, is not part of the text: the entity is read, and so
+# are the packages. A file in UTF-16 without it is read too.
+@pytest.mark.parametrize("mark, encoding, name", [
+    (b"\xef\xbb\xbf", "utf-8", "utf-8"),
+    (b"\xff\xfe", "utf-16-le", "utf-16"),
+    (b"\xfe\xff", "utf-16-be", "utf-16"),
+    (b"", "utf-16-le", "latin-1"),
+    (b"", "utf-16-be", "latin-1"),
+], ids=["utf-8", "utf-16-le", "utf-16-be", "utf-16-le without mark", "utf-16-be without mark"])
+def test_byte_order_mark(tmp_path, mark, encoding, name):
+    package, path = tmp_path / "p.vhd", tmp_path / "e.vhd"
+    package.write_bytes(mark + "package p is\r\n  subtype byte is bit_vector(7 downto 0);\r\nend;\r\n".encode(encoding))
+    path.write_bytes(mark + "entity entité is -- 8\r\n  port (a : in work.p.byte);\r\nend;\r\n".encode(encoding))
+    library = Library()
+    library.read_file(str(package))
+    reader = Vhdl_reader(str(path), Options(), library)
+    assert (reader.entity.name, reader.encoding) == ("entité", name)
+    assert [(wire.name, pdfdrawer.label(wire)) for wire in reader.entity.ports] == [("a", 8)]
 
 
 # VHDL-2008 can write a resolution between parentheses before the type, as in T11.vhd. t_arr is an array of
@@ -973,3 +1027,66 @@ def test_package_instantiated_first_in_a_package(tmp_path):
             "package p is package gi is new work.g generic map (W => 8);\n  subtype sl is bit;\nend;\n"
             "use work.p.all;\nentity e is\n  port (a : in sl);\nend e;\n")
     assert labels_and_dashes(tmp_path, text) == [(1, False)]
+
+
+def read_entity(tmp_path, ports):
+    """The entity whose port clause holds ports."""
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  -- Before the ports\n  port (\n%s\n  );\n  -- After the ports\nend e;\n" % ports)
+    return Vhdl_reader(str(path), Options()).entity
+
+
+def names(groups):
+    """The names of the ports of each group, as "a b"."""
+    return [" ".join(wire.name for wire in wires) for wires in groups]
+
+
+# A comment "--" alone on its line begins a group, whatever its text. Nothing else does.
+@pytest.mark.parametrize("ports, groups", [
+    ("a : in bit; -- first\nb : in bit", ["a b"]),
+    ("-- A\na, b : in bit;\n-- C\nc : in bit", ["a b", "c"]),
+    ("a : in bit;\n-- B\nb : in bit", ["a", "b"]),
+    ("a : in bit;\n------------\n-- B\n-- more\n\n-- more\n------------\nb : in bit", ["a", "b"]),
+    ("a : in bit;\n\t-- b : out bit;\nc : in bit;\n--\nd : in bit", ["a", "c", "d"]),
+    ("-- A\na : in bit;\n\nb : in bit;\n  \n-- C\n\nc : in bit", ["a b", "c"]),
+    # A comment after the last port, or in the type of a port, is before no port.
+    ("a : in bit;\nb : in bit_vector(\n-- eight\n7 downto 0\n);\nc : in bit\n-- end", ["a b c"]),
+    ("a : in bit;\n/* B */\nb : in bit", ["a b"]),
+    # The character that marks the comments, in the file itself.
+    ("a : in bit_vector(7 downto 0);\n\x01g\x01 : in bit;\n-- B\n\x01b : in bit", ["a g", "b"]),
+])
+def test_groups_of_ports(tmp_path, ports, groups):
+    assert names(read_entity(tmp_path, ports).groups) == groups
+
+
+# Two entities of a file do not share their groups.
+def test_groups_of_each_entity(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  port (\n    -- A\n    a : in bit);\nend;\n"
+                    "entity f is\n  port (\n    b : in bit;\n    c : in bit;\n    -- D\n    d : in bit);\nend;\n")
+    assert [names(entity.groups) for entity in Vhdl_reader(str(path), Options()).entities] == [["a"], ["b c", "d"]]
+
+
+# The comments outside the ports change nothing: before "end" in a test bench, before a use clause, in the generics.
+def test_comments_outside_the_ports(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("package p is\n  subtype sl is bit;\nend;\n-- Types\nuse\n-- of p\nwork.p.all;\n-- Entity\nentity\n-- e\n"
+                    "e is\n  -- Widths\n  generic (\n    -- G\n    g : bit_vector(\n    -- eight\n    7 downto 0));\n"
+                    "  -- Ports\n  port (\n    a : in sl;\n    b : in g'subtype);\nend;\n"
+                    "entity tb is\n  -- No port\nend;\narchitecture a of tb is\n  component c is\n    port (d : in bit);\n"
+                    "  end component;\nbegin\nend;\n")
+    e, tb = Vhdl_reader(str(path), Options()).entities
+    assert [(wire.name, pdfdrawer.label(wire)) for wire in e.ports] == [("a", 1), ("b", 8)]
+    assert names(e.groups) == ["a b"]
+    assert tb.ports == []
+
+
+# The groups are drawn when they tell more than the sides of the box: when one side has ports of two groups.
+@pytest.mark.parametrize("ports, groups", [
+    ("-- A\na, b : in bit;\n-- C\nc : in bit", ["a b", "c"]),
+    ("-- A\na : in bit;\nb : out bit;\n-- C\nc : inout bit", ["a b", "c"]),
+    ("-- Inputs\na, b : in bit;\n-- Outputs\nc, d : out bit", ["a b c d"]),
+    ("-- Ports\na, b : in bit;\nc : out bit", ["a b c"]),
+])
+def test_groups_drawn(tmp_path, ports, groups):
+    assert names(pdfdrawer.drawn_groups(read_entity(tmp_path, ports), Options())) == groups

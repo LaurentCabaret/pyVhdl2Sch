@@ -76,7 +76,7 @@ def folder(value):
 def make_parser():
     parser = argparse.ArgumentParser(
         prog=PROG,
-        description="For each VHDL FILE, draw the schematic of its entity in the current folder,\n"
+        description="For each VHDL FILE, draw the schematic of each of its entities in the current folder,\n"
                     "in a file named after the entity: myEntity.pdf by default.\n"
                     "The types of the ports are read in the packages of the files given,\n"
                     "and of the folders given with -L.",
@@ -95,6 +95,9 @@ def make_parser():
     parser.add_argument("--format", type=output_format, default="pdf",
                         help="output format: pdf (default), svg, png, or json for the entity and its ports, "
                              "without the drawing")
+    parser.add_argument("--no-groups", dest="groups", action="store_false",
+                        help="draw all the ports together. By default, a comment alone on its line, between two ports, "
+                             "begins a group of ports, drawn apart from the ones above")
     parser.add_argument("-w", "--width", type=png_width, default=500,
                         help="width of the PNG file, from 1 to %d pixels (default 500)" % MAX_PNG_SIDE)
     parser.add_argument("--foreground-color", type=color, metavar="COLOR", default="black",
@@ -112,6 +115,7 @@ class Options:
         self.background_color = "white"
         self.filename = ""
         self.format = "pdf"
+        self.groups = True
         self.width = 500
         self.files = []
         self.libraries = []
@@ -145,6 +149,7 @@ class Options:
         self.libraries = namespace.library
         self.verbose = namespace.verbose
         self.format = namespace.format
+        self.groups = namespace.groups
         self.width = namespace.width
         self.color = namespace.foreground_color
         self.background_color = namespace.background_color
