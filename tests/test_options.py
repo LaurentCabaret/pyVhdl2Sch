@@ -115,7 +115,7 @@ def test_help_exits_with_0(capsys, args):
     (["-w"], "argument -w/--width: expected one argument"),
     (["--foreground-color="], "argument --foreground-color: empty color"),
     (["--background-color", ""], "argument --background-color: empty color"),
-    (["--format", "jpg"], "argument --format: unknown format: jpg (choose from pdf, svg, png, json)"),
+    (["--format", "jpg"], "argument --format: unknown format: jpg (choose from pdf, svg, png)"),
     (["--format", "ps"], "unknown format: ps"),
     (["-wabc"], "argument -w/--width: invalid width: abc (from 1 to 10000)"),
     (["-w0"], "invalid width: 0"),

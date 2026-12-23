@@ -12,7 +12,7 @@ from vhdl2sch.tools.messages import PROG
 # 8 bytes per pixel, so 800 MB at most.
 MAX_PNG_SIDE = 10000
 
-FORMATS = ("pdf", "svg", "png", "json")
+FORMATS = ("pdf", "svg", "png")
 
 # The version, its copyright and its licence, as GNU asks; the copyright is the first line of LICENCE.
 VERSION = ("vhdl2sch %s\n"
@@ -93,8 +93,7 @@ def make_parser():
     parser.add_argument("-v", "--verbose", action="store_true", help="list the ports read, on stderr")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--format", type=output_format, default="pdf",
-                        help="output format: pdf (default), svg, png, or json for the entity and its ports, "
-                             "without the drawing")
+                        help="output format: pdf (default), svg or png")
     parser.add_argument("--no-groups", dest="groups", action="store_false",
                         help="draw all the ports together. By default, a comment alone on its line, between two ports, "
                              "begins a group of ports, drawn apart from the ones above")
