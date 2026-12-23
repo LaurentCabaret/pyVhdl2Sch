@@ -155,7 +155,7 @@ vhdl2sch needs Python 3.11 or later. pip installs what it needs with it: Typst a
 
 To use vhdl2sch from any folder, install it with pipx (on Debian or Ubuntu: `sudo apt install pipx`; on macOS: `brew install pipx`):
 
-    pipx install vhdl2sch
+    pipx install git+https://github.com/LaurentCabaret/pyVhdl2Sch.git
     pipx ensurepath
 
 Then open a new terminal.
