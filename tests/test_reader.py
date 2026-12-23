@@ -1090,3 +1090,42 @@ def test_comments_outside_the_ports(tmp_path):
 ])
 def test_groups_drawn(tmp_path, ports, groups):
     assert names(pdfdrawer.drawn_groups(read_entity(tmp_path, ports), Options())) == groups
+
+
+# The declarations of the generics are kept as the code writes them, of any kind, each one on one line and without its
+# comments.
+@pytest.mark.parametrize("clause, generics", [
+    ("WIDTH : positive := 8; DEPTH   :\tpositive", ["WIDTH : positive := 8", "DEPTH : positive"]),
+    ("A, B:integer:=-1; Reset_G : bit := '1'", ["A, B:integer:=-1", "Reset_G : bit := '1'"]),
+    ("V : bit_vector(2*(N+1) - 1 downto 0) := (others => '0')", ["V : bit_vector(2*(N+1) - 1 downto 0) := (others => '0')"]),
+    ("-- Widths\nW : positive -- bits; (\n  := 8;\n/* X : bit; */ D : positive\n-- end\n",
+     ["W : positive := 8", "D : positive"]),
+    ("S : string := \"a;  b -- (\"; C : character := ';'", ["S : string := \"a;  b -- (\"", "C : character := ';'"]),
+    ("\\Big  G;\\ : natural", ["\\Big  G;\\ : natural"]),
+    ("type T; function f (a : T; b : T) return T; G : T;", ["type T", "function f (a : T; b : T) return T", "G : T"]),
+])
+def test_generics_as_written(tmp_path, clause, generics):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  GENERIC(%s);\n  port (a : in bit);\nend;\n" % clause)
+    assert Vhdl_reader(str(path), Options()).entity.generics == generics
+
+
+# Each entity has its own generics. Those of a component, or of a package declared in the entity, are not its generics.
+def test_generics_of_each_entity(tmp_path):
+    path = tmp_path / "e.vhd"
+    path.write_text("entity e is\n  -- Size\n  generic (N : natural);\n  port (a : in bit);\nend;\n"
+                    "architecture a of e is\n  component c is\n    generic (C : natural);\n  end component;\nbegin\nend;\n"
+                    "entity f is\n  port (b : in bit);\n  package p is generic (M : natural); end;\nend;\n"
+                    "entity g is generic (G : natural; H : bit); port (c : in bit); end;\n")
+    entities = Vhdl_reader(str(path), Options()).entities
+    assert [entity.generics for entity in entities] == [["N : natural"], [], ["G : natural", "H : bit"]]
+
+
+# An extended identifier is drawn without its backslashes; a string keeps its own.
+def test_generics_drawn(tmp_path):
+    path, options = tmp_path / "e.vhd", Options()
+    path.write_text("entity e is\n  generic (\\my N\\ : string := \"a \\b\\\");\n  port (a : in bit);\nend;\n")
+    entity = Vhdl_reader(str(path), options).entity
+    assert pdfdrawer.PdfDrawer.data(entity, options)["generics"] == ['my N : string := "a \\b\\"']
+    options.generics = False
+    assert pdfdrawer.PdfDrawer.data(entity, options)["generics"] == []

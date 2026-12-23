@@ -98,6 +98,8 @@ def make_parser():
     parser.add_argument("--no-groups", dest="groups", action="store_false",
                         help="draw all the ports together. By default, a comment alone on its line, between two ports, "
                              "begins a group of ports, drawn apart from the ones above")
+    parser.add_argument("--no-generics", dest="generics", action="store_false",
+                        help="draw the box without the generics above it")
     parser.add_argument("-w", "--width", type=png_width, default=500,
                         help="width of the PNG file, from 1 to %d pixels (default 500)" % MAX_PNG_SIDE)
     parser.add_argument("--foreground-color", type=color, metavar="COLOR", default="black",
@@ -116,6 +118,7 @@ class Options:
         self.filename = ""
         self.format = "pdf"
         self.groups = True
+        self.generics = True
         self.width = 500
         self.files = []
         self.libraries = []
@@ -150,6 +153,7 @@ class Options:
         self.verbose = namespace.verbose
         self.format = namespace.format
         self.groups = namespace.groups
+        self.generics = namespace.generics
         self.width = namespace.width
         self.color = namespace.foreground_color
         self.background_color = namespace.background_color

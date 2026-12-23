@@ -17,6 +17,7 @@ def test_file_only_keeps_defaults():
     assert options.files == ["demo.vhd"]
     assert (options.verbose, options.format, options.width, options.color) == (False, "pdf", 500, "black")
     assert options.groups
+    assert options.generics
 
 
 def test_usage_example():
@@ -35,7 +36,13 @@ def test_long_options_take_their_value_after_equals():
 
 
 def test_no_groups():
-    assert not analyse("--no-groups", "demo.vhd").groups
+    options = analyse("--no-groups", "demo.vhd")
+    assert (options.groups, options.generics) == (False, True)
+
+
+def test_no_generics():
+    options = analyse("--no-generics", "demo.vhd")
+    assert (options.groups, options.generics) == (True, False)
 
 
 def test_short_options_can_be_grouped():

@@ -20,7 +20,7 @@ entity fifo is
 end fifo;
 ```
 
-<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo.svg" width="350" alt="The schematic of the entity fifo">
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/generics/fifo.svg" width="350" alt="The schematic of the entity fifo">
 
 `vhdl2sch fifo.vhd` draws this schematic in `fifo.pdf`. The width of a port comes from its type. A width set by a generic, or by a constant of a package, keeps its name, as `WIDTH`, or its expression, computed as far as it goes: `(2 * N)-1 downto 0` gives `2*N`; `natural range 0 to 255` gives 8 bits, and `natural range 0 to DEPTH`, whose bits depend on a name, is labelled with its type and its range, `natural 0 to DEPTH`: the values it takes, not a count of wires. `clk` is marked as a clock, from its name.
 
@@ -54,9 +54,17 @@ end adc_model;
     vhdl2sch: adc_model.vhd: port status: the width of adc_status_t is not known, so it is labelled adc_status_t
     adc_model.svg
 
-<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/generics/adc_model.svg" width="450" alt="The schematic of the entity adc_model">
 
 A port of type `real`, `time` or `delay_length` is drawn as a dashed line. A port of a type declared in a package that vhdl2sch does not read, as `adc_status_t`, is labelled with the name of its type. A type drawn by its name is written as the code writes it, capitals included: `REAL`, `Natural 0 to DEPTH`. An inout is drawn on the right, under the outputs, with a head at each end of its wire: it drives and reads.
+
+Generics
+--------
+The generics are written above the box, as the code declares them. To draw the box without them, use `--no-generics`:
+
+    vhdl2sch --no-generics fifo.vhd
+
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo.svg" width="350" alt="The schematic of the entity fifo, without its generics">
 
 Groups of ports
 ---------------
@@ -81,7 +89,7 @@ entity fifo_groups is
 end fifo_groups;
 ```
 
-<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports in three groups">
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/generics/fifo_groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports in three groups">
 
 The groups come from the comments of the code:
 
@@ -92,7 +100,7 @@ To draw the ports without groups, use `--no-groups`:
 
     vhdl2sch --no-groups fifo_groups.vhd
 
-<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups-no-groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports without groups">
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/generics/fifo_groups-no-groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports without groups">
 
 To remove one group only, move its comment to the end of the line of a port.
 
@@ -100,7 +108,7 @@ Colors
 ------
     vhdl2sch --format svg --foreground-color '#1f4e79' --background-color '#eef4fb' fifo.vhd
 
-<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo-colors.svg" width="350" alt="The schematic of the entity fifo, dark blue on light blue">
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/generics/fifo-colors.svg" width="350" alt="The schematic of the entity fifo, dark blue on light blue">
 
 JSON
 ----
@@ -202,6 +210,7 @@ Options
     * `svg`
     * `json` : the entity and its ports, without the drawing. Its format is version 0.0, which will change.
   * `--no-groups` : draw the ports without groups (see [Groups of ports](#groups-of-ports))
+  * `--no-generics` : draw the box without the generics above it (see [Generics](#generics))
   * `-w WIDTH`, `--width WIDTH` : width of the png file, from 1 to 10000 pixels (default 500). A PNG taller than 10000 pixels is refused: use a smaller width.
   * `--foreground-color COLOR` : contour color, black by default (colors as in https://github.com/vaab/colour)
     * example `red`, `'#caf'` or `'#cafe42'`. Quote a color that starts with `#`: the shell reads `#` as the start of a comment.

@@ -14,6 +14,8 @@ class Entity:
         self.ports = []
         # The same ports, by group, as the comments between them part them.
         self.groups = [[]]
+        # The declarations of the generics, as the code writes them: "WIDTH : positive := 8".
+        self.generics = []
         self.is_generic = False
         pass
 
