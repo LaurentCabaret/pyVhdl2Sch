@@ -151,6 +151,7 @@ class PdfDrawer:
             "name": plain(entity.name),
             "fg": cls.hex_color(options.color, "foreground", "black"),
             "bg": cls.hex_color(options.background_color, "background", "white"),
+            "generics": [plain(generic) for generic in entity.generics] if options.generics else [],
             "groups": [cls.group(wires) for wires in drawn_groups(entity, options)],
         }
 

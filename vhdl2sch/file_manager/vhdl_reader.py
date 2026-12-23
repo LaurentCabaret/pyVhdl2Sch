@@ -49,15 +49,17 @@ class Vhdl_reader:
         declarations = self.parse_vhdl_file()
         unread = []
         # The entity being read; what precedes it since the entity before it; its declaration, its ";" kept as words,
-        # up to the ";" before its first word "end"; and its generic and port clauses, a statement per line.
+        # up to the ";" before its first word "end"; its generic and port clauses, a statement per line; and its
+        # declaration as the code writes it, without its comments.
         for declaration in declarations:
-            self.entity, self.lib_part, self.header_part, self.entity_part = declaration
+            self.entity, self.lib_part, self.header_part, self.entity_part, self.source = declaration
             if len(declarations) > 1:
                 messages.current_entity = self.entity.name
             # The generic constants of the entity, by name, whose subtype a port can take.
             self.generics = {}
             self.uses = self.context_uses()
             self.parse_generics()
+            self.entity.generics = self.written_generics()
             self.parse_entity_part()
             unread += [package for package in self.unread_packages() if package not in unread]
             self.entities.append(self.entity)
@@ -74,18 +76,20 @@ class Vhdl_reader:
 
     def parse_vhdl_file(self):
         """The entities declared in the file, each one with the text to read its generics and its ports in: a list of
-        [entity, lib_part, header_part, entity_part]. entity_part keeps the marks of the comments."""
+        [entity, lib_part, header_part, entity_part, source]. entity_part keeps the marks of the comments."""
         declarations = []
         state, lib_part = "start_parsing", ""
         vhdl_part = ""
-        for raw_line in self.hide_literals(self.text).split("\n"):
+        hidden = self.hide_literals(self.text)
+        for raw_line in hidden.split("\n"):
             # add spaces around some symbols
             raw_line = self.clean_line(raw_line)
             # put all the file on one line
             vhdl_part = vhdl_part + raw_line
 
         # split the line at each ;
-        for marked_line in vhdl_part.split(";"):
+        # clean_line keeps each ";": the statements of hidden, as the code writes them, are the same ones.
+        for source, marked_line in zip(hidden.replace(MARK, " ").split(";"), vhdl_part.split(";")):
             raw_line = marked_line.replace(MARK, " ")
             # split the line at each space
             real_words = raw_line.split()
@@ -121,7 +125,7 @@ class Vhdl_reader:
                         marked_words = marked_line.split()
                         locate_port = [word.lower() for word in marked_words].index("port")
                         entity_part = " ".join(marked_words[locate_port:]) + " \n"
-                    declarations.append([entity, lib_part, header_part, entity_part])
+                    declarations.append([entity, lib_part, header_part, entity_part, source])
                     lib_part = ""
                 else:
                     lib_part += raw_line + "\n"
@@ -130,6 +134,7 @@ class Vhdl_reader:
             else:
                 declarations[-1][2] += raw_line + " ; "
                 declarations[-1][3] += marked_line + "\n"
+                declarations[-1][4] += ";" + source
         return declarations
 
     def parse_generics(self):
@@ -144,16 +149,8 @@ class Vhdl_reader:
         clause = self.constraint(words[lower.index("generic") + 1:])
         if clause is None:
             return
-        # The declarations are cut at the ";" outside parentheses: a ";" inside them parts the parameters of a
-        # generic subprogram.
-        declarations, depth = [""], 0
-        for word in clause:
-            depth += word.count("(") - word.count(")")
-            if word == ";" and depth == 0:
-                declarations.append("")
-            else:
-                declarations[-1] += word + " "
-        for declaration in declarations:
+        for declaration in self.cut_declarations(clause):
+            declaration = " ".join(declaration)
             first = declaration.split()[:1]
             if first and first[0].lower() in ("type", "function", "procedure", "impure", "pure", "package"):
                 continue
@@ -173,6 +170,27 @@ class Vhdl_reader:
                     wire = self.read_declaration(name + " : " + subtype)[0]
                     self.resolve(wire)
                     self.generics[self.key(wire.name)] = wire
+
+    def written_generics(self):
+        """The declarations of the generics of the entity, of any kind, as the code writes them, each one on one line:
+        "WIDTH, DEPTH : positive := 8"."""
+        start = re.search(r"\bentity\s+\S+\s+is\s+generic\s*(?=\()", self.source, re.IGNORECASE)
+        clause = self.constraint(re.findall(r"[();]|[^();]+", self.source[start.end():])) if start else None
+        declarations = [" ".join("".join(words).split()) for words in self.cut_declarations(clause or [])]
+        # VHDL-2019 allows a ";" after the last one.
+        return [self.show_literals(declaration) for declaration in declarations if declaration]
+
+    def cut_declarations(self, words):
+        """The words of each declaration of a generic clause, cut at the ";" outside parentheses: a ";" inside them
+        parts the parameters of a generic subprogram."""
+        declarations, depth = [[]], 0
+        for word in words:
+            depth += word.count("(") - word.count(")")
+            if word == ";" and depth == 0:
+                declarations.append([])
+            else:
+                declarations[-1].append(word)
+        return declarations
 
     def key(self, name):
         """name as VHDL compares it: a basic identifier without its case, an extended identifier as written."""

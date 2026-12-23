@@ -1,8 +1,9 @@
 // The schematic of one entity, drawn by Typst.
 // pdfdrawer.py passes the entity as JSON in sys.inputs.entity:
-//   name, fg, bg (hex colors), and groups, drawn one under the other: a list of {inputs, inouts, outputs}, lists of
-//   {name, label, bus, dashed, clk}, where label is the bus width or the type as text, or none for one wire;
-//   bus says to draw the bus slash, and dashed to draw the wire dashed.
+//   name, fg, bg (hex colors), generics, a list of texts drawn above the box, one per line, and groups, drawn one
+//   under the other: a list of {inputs, inouts, outputs}, lists of {name, label, bus, dashed, clk}, where label is
+//   the bus width or the type as text, or none for one wire; bus says to draw the bus slash, and dashed to draw the
+//   wire dashed.
 // Lengths are in points.
 
 #let e = json(bytes(sys.inputs.entity))
@@ -15,6 +16,9 @@
 #let rank-top-margin = 20pt
 // Between two groups, on top of the space between two rows.
 #let group-separation = 10pt
+// Between the lines of the generics, and between the last one and the box.
+#let generic-separation = 12pt
+#let generics-bottom-margin = 6pt
 #let default-line-length = 35pt
 #let margin = 7pt
 #let symbol-size = 6pt
@@ -87,12 +91,15 @@
   let title = text(weight: "bold", e.name)
   // The box: wide enough for the longest names on both sides of each group, or for the title.
   let width = calc.max(advance(title) + 20pt, ..groups.map(g => widest(g.left) + widest(g.right) + 20pt))
+  // The generics are above the box.
+  let generics = e.generics.map(g => text(size: 8pt, g))
+  let generics-height = if generics.len() > 0 { generics.len() * generic-separation + generics-bottom-margin } else { 0pt }
   // The groups go down from the top. In each one, the first input and the first output are on the same row.
   let height = rank-top-margin
   let tops = ()
   for g in groups {
     if tops.len() > 0 { height += group-separation }
-    tops.push(height + rank-separation)
+    tops.push(generics-height + height + rank-separation)
     height += calc.max(g.left.len(), g.right.len()) * rank-separation
   }
 
@@ -102,12 +109,17 @@
   let line-length = calc.max(default-line-length, ..labels.map(w => advance(text(size: 10pt, w.label))))
 
   let x = margin + line-length
-  let y = margin
+  let y = margin + generics-height
+  // A generic longer than the box and its wires widens the page.
+  let page-width = calc.max(width + 2 * line-length + 2 * margin,
+    ..generics.map(g => x - radius + advance(g) + margin))
+  let page-height = generics-height + height + 2 * margin
   let ink = text(top-edge: "bounds", bottom-edge: "bounds", title)
 
-  [#metadata((width: (width + 2 * line-length + 2 * margin) / 1pt,
-              height: (height + 2 * margin) / 1pt)) <size>]
-  box(width: width + 2 * line-length + 2 * margin, height: height + 2 * margin, fill: rgb(e.bg), {
+  [#metadata((width: page-width / 1pt, height: page-height / 1pt)) <size>]
+  box(width: page-width, height: page-height, fill: rgb(e.bg), {
+    // The baseline of a generic is 3 points above the bottom of its line.
+    for (i, g) in generics.enumerate() { at-baseline(x - radius, margin + (i + 1) * generic-separation - 3pt, g) }
     place(dx: x - radius, dy: y - radius,
       rect(width: width + 2 * radius, height: height + 2 * radius, radius: radius, stroke: 2pt + fg))
     // The baseline of the title is one ink height below the top of the box.

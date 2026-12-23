@@ -244,7 +244,7 @@ def test_png_background_is_white_by_default(tmp_path):
 def test_png_has_the_requested_width(tmp_path):
     result = run("pyV2S.py", "--format", "png", "-w10", str(DEMO), cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert png_size(tmp_path / "InputGate.png") == (10, 6)
+    assert png_size(tmp_path / "InputGate.png") == (10, 8)
 
 
 def test_png_of_a_wide_entity_is_at_least_1_pixel_tall(tmp_path):
@@ -555,6 +555,56 @@ def test_ports_drawn_without_groups(tmp_path, options, text):
 def size(svg):
     """Width and height of an SVG, in points."""
     return tuple(map(float, re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg.read_text()).groups()))
+
+
+GENERICS = """entity generic_fifo is
+  generic (WIDTH : positive := 8; N : natural);
+  port (a : in bit; q : out bit);
+end;
+"""
+
+
+# The generics are drawn above the box, a line of 12 points for each one, and 6 points under them. The box, the wires and
+# the names are the ones drawn without them.
+def test_generics_are_drawn_above_the_box(tmp_path):
+    (tmp_path / "e.vhd").write_text(GENERICS)
+    drawn = []
+    for options in [], ["--no-generics"]:
+        result = run("pyV2S.py", "--format", "svg", *options, "e.vhd", cwd=tmp_path)
+        assert (result.returncode, result.stderr) == (0, "")
+        svg = tmp_path / "generic_fifo.svg"
+        drawn.append((size(svg), [(float(x), round(float(y), 3)) for x, y in re.findall(
+            r'(?:translate\(|matrix\(1 0 0 -1 )(-?[\d.]+) (-?[\d.]+)\)', svg.read_text())]))
+    ((width, height), above), ((plain_width, plain_height), plain) = drawn
+    assert (width, height) == (plain_width, plain_height + 30)
+    # The two generics come first, one under the other; then all the rest, 30 points lower.
+    (x, first), (x_second, second) = above[:2]
+    assert (first, x_second, second) == (16, x, 28)
+    assert [(x, round(y - 30, 3)) for x, y in above[2:]] == plain
+
+
+# With --no-generics, the drawing is the one of the entity without its generic clause.
+def test_drawing_without_the_generics(tmp_path):
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "e.vhd").write_text(GENERICS)
+    (tmp_path / "plain" / "e.vhd").write_text(re.sub("  generic.*\n", "", GENERICS))
+    for folder, arguments in (tmp_path, ["--no-generics"]), (tmp_path / "plain", []):
+        result = run("pyV2S.py", "--format", "svg", *arguments, "e.vhd", cwd=folder)
+        assert (result.returncode, result.stderr) == (0, "")
+    assert (tmp_path / "generic_fifo.svg").read_bytes() == (tmp_path / "plain" / "generic_fifo.svg").read_bytes()
+
+
+# A generic longer than the box and its wires widens the page, and the PNG has the height of that page.
+def test_long_generic_widens_the_page(tmp_path):
+    sizes = {}
+    for length in 10, 60:
+        (tmp_path / "e.vhd").write_text("entity e is\n  generic (S : string := \"%s\");\n  port (a : in bit);\nend;\n"
+                                        % ("m" * length))
+        assert run("pyV2S.py", "--format", "svg", "e.vhd", cwd=tmp_path).returncode == 0
+        sizes[length] = width, height = size(tmp_path / "e.svg")
+        assert run("pyV2S.py", "--format", "png", "-w", "1000", "e.vhd", cwd=tmp_path).returncode == 0
+        assert abs(png_size(tmp_path / "e.png")[1] - 1000 * height / width) < 1
+    assert sizes[60][0] > 60 * 6 and sizes[60][1] == sizes[10][1]
 
 
 # The space between the groups is in the height that is checked before drawing.
