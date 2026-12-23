@@ -81,6 +81,8 @@ entity fifo_groups is
 end fifo_groups;
 ```
 
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports in three groups">
+
 `vhdl2sch fifo_groups.vhd` draws three groups of ports, one under the other, with a space between them. The inputs of a group face its outputs. Two rules make the groups:
 
   1. A comment `--` alone on its line begins a group, which goes on to the next one. Its text does not matter, and it is not drawn: a line of dashes or a port commented out begins a group too. A comment after some code, on the same line, begins none, and neither does an empty line.
@@ -89,6 +91,8 @@ end fifo_groups;
 To draw the ports without groups, whatever the comments, use `--no-groups`:
 
     vhdl2sch --no-groups fifo_groups.vhd
+
+<img src="https://laurentcabaret.github.io/pyVhdl2Sch/images/fifo_groups-no-groups.svg" width="350" alt="The schematic of the entity fifo_groups, its ports without groups">
 
 All the inputs are then together on the left, and all the outputs on the right, for every entity of the command. To remove one group only, move its comment to the end of the line of a port.
 
